@@ -1,0 +1,1878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My agent</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0f0906">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="My agent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anonymous+Pro:wght@400;700&display=swap">
+<style>
+/* Layout: Mars command console. Month header, summary figures first, charts, then insights; panels power on as they scroll into view. Tabs at the bottom on phones. */
+:root{
+  --bg:#0f0906;--surface:#1c120c;--field:#130b07;--ink:#ffe9d2;--muted:#c29a7a;--line:#4a2d1a;
+  --accent:#ffa23a;--accent-ink:#1d0d00;--soft:#35200f;--glow:rgba(255,162,58,.35);
+  --in:#3d8fd1;--out:#d9651c;--save:#2f9e6e;--warn:#ffd23f;--bad:#ff7d6e;
+  --display:"Anonymous Pro",ui-monospace,Menlo,monospace;
+  --body:"Anonymous Pro",ui-monospace,Menlo,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 var(--body)}
+.wrap{max-width:1000px;margin:0 auto;padding:16px 16px 104px}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance}
+h1{font-size:1.5rem}h2{font-size:1.1rem;margin-bottom:12px}h3{font-size:.98rem}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.month{display:flex;align-items:center;gap:6px}
+.month strong{min-width:9.5em;text-align:center;font-family:var(--display)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 14px;min-height:42px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+button.link{border:0;background:none;padding:4px 0;min-height:0;color:var(--accent);text-decoration:underline}
+button.danger{color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;background:var(--surface);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;border:0;background:none;padding:8px 2px;font-size:.84rem;color:var(--muted)}
+nav button[aria-current="page"]{background:var(--soft);color:var(--ink);font-weight:600}
+@media(min-width:760px){nav{position:static;border:1px solid var(--line);border-radius:14px;margin-bottom:16px;padding:6px}nav button{font-size:.95rem}.wrap{padding-bottom:40px}}
+.grid{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:760px){.grid.two{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.span{grid-column:1/-1}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;min-width:0}
+.figures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px}
+@media(min-width:760px){.figures{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.fig span{display:block;color:var(--muted);font-size:.86rem}
+.fig b{display:block;font:700 1.55rem/1.2 var(--display);overflow-wrap:anywhere}
+.fig i{display:block;height:4px;width:28px;border-radius:2px;margin-bottom:6px}
+.balances{display:flex;flex-wrap:wrap;gap:8px 28px;border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+.muted{color:var(--muted)}.small{font-size:.87rem}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.bars{display:grid;gap:12px}
+.bar{display:block;width:100%;border:0;background:none;padding:0;text-align:left;min-height:0}
+.bar .top{display:flex;justify-content:space-between;gap:10px}
+.track{height:9px;margin-top:5px}
+.track div{height:100%;border-radius:0 4px 4px 0;background:var(--out);min-width:3px}
+.legend{display:flex;gap:16px;font-size:.87rem;color:var(--muted);margin-bottom:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+svg{display:block;width:100%;height:auto}
+svg text{fill:var(--muted);font-size:11px}
+svg .hit{fill:transparent;cursor:pointer}
+svg .hit:hover,svg .hit:focus{fill:var(--ink);fill-opacity:.06}
+.readout{min-height:1.5em;font-size:.9rem;margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
+.scroll{overflow-x:auto}
+.insight{border-left:4px solid var(--accent);padding:2px 0 2px 12px;margin-bottom:14px}
+.insight.warn{border-color:var(--warn)}.insight.good{border-color:var(--save)}
+.insight p{margin:2px 0 0;color:var(--muted)}
+label{display:block;font-size:.87rem;color:var(--muted);margin-bottom:4px}
+input,select,textarea{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;font-size:16px}
+input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--accent);flex:none}
+textarea{min-height:110px;resize:vertical}
+.fields{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.fields .full{grid-column:1/-1}
+@media(max-width:420px){.fields{grid-template-columns:minmax(0,1fr)}}
+.amount input{font:700 1.8rem var(--display);height:62px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.chips button[aria-pressed="true"]{background:var(--soft);border-color:var(--accent);font-weight:600}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.day{font-size:.84rem;color:var(--muted);margin:16px 0 2px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:10px 2px;text-align:left}
+.row>span:first-child{min-width:0;overflow-wrap:anywhere}
+.row small{display:block;color:var(--muted)}
+.row small .soon{color:var(--warn);font-weight:700}
+.billtotal{color:var(--ink);font-size:1.45rem}
+#cash-button{min-width:0;scroll-margin-top:12px}
+.plus{color:var(--in);font-weight:600}
+.cand{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.cand header{margin:0 0 8px;flex-wrap:nowrap;justify-content:flex-start}
+.flag{color:var(--warn);font-size:.87rem;margin:0 0 8px}
+.raw{font-size:.8rem;color:var(--muted);overflow-wrap:anywhere;margin:8px 0 0}
+.banner{background:var(--soft);border:1px solid var(--accent);border-radius:12px;padding:10px 14px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:space-between;align-items:center}
+.banner.bad{border-color:var(--bad)}
+ol{padding-left:20px;margin:0}ol li{margin-bottom:10px}
+code{background:var(--soft);border-radius:6px;padding:2px 6px;overflow-wrap:anywhere}
+details summary{cursor:pointer;padding:6px 0}
+
+/* ---------- Mars command ---------- */
+html{background:var(--bg)}
+body{min-height:100vh;position:relative;background:transparent}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:repeating-linear-gradient(0deg,rgba(255,162,58,.055) 0 1px,transparent 1px 4px),
+  radial-gradient(circle at 80% 0,rgba(190,80,20,.35),transparent 45%),var(--bg)}
+h1{text-transform:uppercase;letter-spacing:.14em;color:var(--accent);text-shadow:0 0 18px var(--glow)}
+h1::before{content:"// "/"";opacity:.6}
+h2{color:var(--accent);text-transform:uppercase;font-size:1.05rem;border-bottom:1px dashed var(--accent);padding-bottom:8px}
+.status{display:flex;align-items:center;gap:7px;font-size:.8rem;color:var(--muted)}
+.status i{flex:none;width:8px;height:8px;background:var(--save);box-shadow:0 0 10px var(--save);animation:blink 2.4s ease-in-out infinite}
+.status.wait i{background:var(--warn);box-shadow:0 0 10px var(--warn)}
+.card{border:1px solid var(--accent);border-radius:0;box-shadow:5px 5px 0 rgba(255,162,58,.22)}
+.wrap button,.wrap input,.wrap select,.wrap textarea,.banner,.cand,code{border-radius:0}
+input,select,textarea{background:var(--field)}
+button{transition:border-color .2s,box-shadow .2s}
+button:hover:not(:disabled){border-color:var(--accent)}
+button.primary{box-shadow:0 0 18px var(--glow);font-weight:700;letter-spacing:.05em}
+button.link:hover{border:0}
+.banner{border-style:dashed}
+nav{background:#170e09;border-color:var(--accent);border-radius:0}
+nav button{text-transform:uppercase}
+nav button[aria-current="page"]{box-shadow:inset 0 -2px 0 var(--accent);color:var(--accent)}
+.fig b{text-shadow:0 0 16px var(--glow)}
+.fig i{box-shadow:0 0 10px currentColor}
+.track{height:12px;background:repeating-linear-gradient(90deg,#3a2415 0 6px,transparent 6px 9px)}
+.track div{border-radius:0;-webkit-mask:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 9px);mask:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 9px)}
+.wrap .legend i,.wrap .key i{border-radius:0}
+.month strong{letter-spacing:.05em}
+
+/* recent and sort */
+#gear{font-family:var(--display);font-size:.85rem}
+#gear[aria-current="page"]{border-color:var(--accent);color:var(--accent)}
+@media(min-width:760px){#gear{order:3}}
+.badge{display:inline-block;min-width:1.5em;margin-left:3px;padding:0 4px;background:var(--warn);color:#1c1000;font:700 .75em/1.5 var(--body)}
+.subject{font:700 1.6rem/1.25 var(--display);margin:14px 0 4px;overflow-wrap:anywhere}
+.types{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:12px 0}
+.types button{min-height:56px}
+.types .guess{border-color:var(--accent);background:var(--soft);box-shadow:0 0 14px var(--glow)}
+.types small{display:block;color:var(--accent);font-size:.72rem}
+.card>.row:last-of-type{border-bottom:0}
+
+/* graphs */
+:root{--c1:#3d8fd1;--c2:#d9651c;--c3:#2f9e6e;--c4:#bf8a00;--rest:#7a6252}
+.legend{flex-wrap:wrap}
+.legend i.dashed{width:16px;height:0;border-radius:0;border-top:2px dashed currentColor;vertical-align:middle}
+.key{display:grid;grid-template-columns:12px minmax(0,1fr) auto 3em;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);text-align:right}
+.key i{width:12px;height:12px;border-radius:3px}.key span:nth-child(2){text-align:left}
+svg .arc{cursor:pointer;transition:stroke-width .2s}
+svg .arc:hover,svg .arc:focus{stroke-width:32;outline:none}
+svg text.total{fill:var(--ink);font:700 22px var(--display)}
+svg .scrub{fill:transparent;cursor:crosshair;touch-action:pan-y}
+@media(max-width:480px){nav{padding-left:2px;padding-right:2px}nav button{font-size:.7rem;padding-left:0;padding-right:0;min-width:0}}
+.on svg path.trace{animation:sweep 1.2s ease-out both;animation-delay:calc(var(--delay,0ms) + .25s)}
+.on svg path.arc,.on svg circle{animation:appear .9s ease-out both;animation-delay:calc(var(--delay,0ms) + .35s)}
+@keyframes sweep{from{clip-path:inset(-10% 100% -10% 0)}to{clip-path:inset(-10% 0 -10% 0)}}
+@keyframes appear{from{opacity:0}to{opacity:1}}
+
+/* scroll reveal: only elements the script marks are ever hidden */
+.pre{opacity:0}
+.on{animation:power .75s cubic-bezier(.2,.7,.2,1) both;animation-delay:var(--delay,0ms)}
+.on .track div,.on.bar .track div{animation:grow .9s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--delay,0ms) + .2s);transform-origin:left}
+.on svg path{animation:rise .9s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--delay,0ms) + .25s);transform-box:fill-box;transform-origin:bottom}
+.on.card>h2{animation:flicker .8s steps(1) both;animation-delay:calc(var(--delay,0ms) + .15s)}
+@keyframes power{0%{opacity:0;transform:translateY(28px) scaleY(.6);filter:brightness(2.6)}35%{opacity:1}100%{opacity:1;transform:none;filter:none}}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes rise{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes flicker{0%{opacity:0}20%{opacity:1}35%{opacity:.2}50%{opacity:1}65%{opacity:.5}80%,100%{opacity:1}}
+@keyframes blink{50%{opacity:.35}}
+
+/* front page */
+[hidden]{display:none!important}
+.backrow button{text-decoration:none;font-weight:700;padding:4px 0 10px}
+.hero{display:flex;flex-direction:column;justify-content:center;min-height:46vh;padding:12px 0 24px}
+.hero .date{color:var(--muted);text-transform:uppercase;letter-spacing:.1em;font-size:.87rem;margin:0 0 10px}
+.hero .hello{font:700 clamp(2rem,10vw,4.4rem)/1.08 var(--display);margin:0;color:var(--ink);text-shadow:0 0 24px var(--glow);text-wrap:balance}
+.hero .hello span{display:block;color:var(--accent)}
+.hero .cue{margin:28px 0 0;color:var(--muted);font-size:.87rem;letter-spacing:.14em;text-transform:uppercase;animation:blink 2s ease-in-out infinite}
+.rubrics{display:grid;gap:22px;grid-template-columns:minmax(0,1fr);padding-bottom:6vh}
+.rubric{display:block;width:100%;text-align:left;color:inherit;padding:18px}
+.rubric h2{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.rubric h2 small{font-size:.8rem;letter-spacing:.08em}
+.rubric p{margin:10px 0 0}
+.rubric .duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+
+/* weather */
+a{color:var(--accent)}
+.wx-now{display:flex;align-items:center;gap:16px;margin:4px 0}
+.wx-now b{font:700 3.4rem/1 var(--display);text-shadow:0 0 20px var(--glow)}
+.wx-now span{min-width:0;font-size:1.15rem;overflow-wrap:anywhere}
+.wx-now small{display:block;color:var(--muted);font-size:.87rem}
+.wx-wear strong{color:var(--accent)}
+.row.hour,.row.service{cursor:default}
+
+/* start-up sequence */
+#boot{position:fixed;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;background:repeating-linear-gradient(0deg,rgba(255,162,58,.06) 0 1px,transparent 1px 4px),radial-gradient(circle at 50% 42%,#4a2009,#080402 70%);cursor:pointer}
+#boot[hidden]{display:none}
+#boot.leaving{animation:leave .5s ease-in forwards}
+#landing{width:min(78vw,300px,42vh);aspect-ratio:1;image-rendering:pixelated;border-radius:50%;box-shadow:0 0 44px var(--glow)}
+.log{font:500 .9rem/1.9 var(--display);letter-spacing:.12em;text-transform:uppercase;width:min(300px,82vw)}
+.log div{display:flex;justify-content:space-between;opacity:0;animation:flicker .45s steps(1) both}
+.log div span:last-child{color:var(--accent)}
+.power{width:min(300px,82vw);height:4px;background:var(--line)}
+.power div{height:100%;background:var(--accent);box-shadow:0 0 12px var(--accent);transform-origin:left;animation:grow 3.3s cubic-bezier(.45,.05,.4,1) both}
+@keyframes leave{to{opacity:0;transform:scale(1.18);filter:brightness(2.4);visibility:hidden}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.pre,.log div{opacity:1}#boot{display:none}}
+</style>
+</head>
+<body>
+<div id="boot" hidden role="button" tabindex="0" aria-label="Skip the start-up animation">
+  <canvas id="landing" width="128" height="128" role="img" aria-label="Pixel art of the Apollo lunar module Eagle landing on a planet"></canvas>
+  <div class="log" aria-hidden="true">
+    <div style="animation-delay:.15s"><span>Descent</span><span>started</span></div>
+    <div style="animation-delay:.85s"><span>Ledger</span><span>linked</span></div>
+    <div style="animation-delay:1.55s"><span>Savings bay</span><span>sealed</span></div>
+    <div style="animation-delay:2.45s"><span>The Eagle</span><span>has landed</span></div>
+  </div>
+  <div class="power"><div></div></div>
+  <span class="muted small">Tap to skip</span>
+</div>
+<div class="wrap">
+  <div class="backrow"><button id="back" type="button" class="link" hidden>‹ My agent</button></div>
+  <header><div><h1 id="title">My agent</h1><div class="status" id="status" role="status"><i></i><span></span></div></div><button id="gear" type="button">Settings</button><div class="month" id="month"></div></header>
+  <div id="banners" aria-live="polite"></div>
+  <nav id="nav" aria-label="Sections"></nav>
+  <main id="main"></main>
+</div>
+
+<script id="weather">
+const Weather = (() => {
+  const SERVICES = [
+    {name:"Météo-France", where:"France", ids:["meteofrance_seamless","meteofrance_arpege_europe"]},
+    {name:"DWD", where:"German weather service", ids:["icon_seamless","icon_eu"]},
+    {name:"ECMWF", where:"European forecast centre", ids:["ecmwf_ifs025"]},
+    {name:"NOAA", where:"United States", ids:["gfs_seamless","gfs013"]}
+  ];
+  const CODES = {0:"Clear sky",1:"Mostly clear",2:"Partly cloudy",3:"Cloudy",45:"Fog",48:"Freezing fog",51:"Light drizzle",53:"Drizzle",55:"Heavy drizzle",56:"Freezing drizzle",57:"Freezing drizzle",61:"Light rain",63:"Rain",65:"Heavy rain",66:"Freezing rain",67:"Freezing rain",71:"Light snow",73:"Snow",75:"Heavy snow",77:"Snow grains",80:"Light showers",81:"Showers",82:"Heavy showers",85:"Snow showers",86:"Heavy snow showers",95:"Thunderstorm",96:"Thunderstorm with hail",99:"Thunderstorm with hail"};
+  const SNOW = [71,73,75,77,85,86], ICE = [56,57,66,67];
+  const describe = c => CODES[c] || "Sky unknown";
+  const num = v => typeof v==="number" && Number.isFinite(v) ? v : null;
+  const deg = v => v===null||v===undefined ? "–" : (Math.round(v)||0)+"°";
+  const pad = n => String(n).padStart(2,"0");
+
+  /* addresses of the free services; the position is rounded to about 1 km for the forecast */
+  const BASE = "https://api.open-meteo.com/v1/forecast";
+  const at = p => BASE+"?latitude="+p.lat.toFixed(2)+"&longitude="+p.lon.toFixed(2)+"&timezone=auto&forecast_days=3";
+  const mainURL = p => at(p)+"&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m"
+    +"&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,uv_index"
+    +"&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max";
+  const modelURL = (p,id) => at(p)+"&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&models="+id;
+  const searchURL = (q,france) => "https://geocoding-api.open-meteo.com/v1/search?name="+encodeURIComponent(q)+"&count=6&language=en&format=json"+(france?"&countryCode=FR":"");
+  const postcodeURL = q => "https://geo.api.gouv.fr/communes?codePostal="+encodeURIComponent(q)+"&format=geojson&geometry=centre";
+  const townURL = p => "https://geo.api.gouv.fr/communes?lat="+p.lat.toFixed(3)+"&lon="+p.lon.toFixed(3)+"&fields=nom";
+
+  const spot = (name,detail,lat,lon) => typeof name==="string" && name && num(lat)!==null && num(lon)!==null ? {name:name.slice(0,60), detail, lat, lon} : null;
+  const places = j => (j&&Array.isArray(j.results)?j.results:[]).map(r=>r&&spot(r.name,[r.admin1,r.country].filter(Boolean).join(", "),r.latitude,r.longitude)).filter(Boolean);
+  const communes = j => (j&&Array.isArray(j.features)?j.features:[]).map(f=>{ const c=f&&f.geometry&&f.geometry.coordinates; return c&&f.properties?spot(f.properties.nom,"France",c[1],c[0]):null; }).filter(Boolean);
+
+  const valid = d => !!(d && d.hourly && Array.isArray(d.hourly.time) && d.daily && Array.isArray(d.daily.time));
+  const dayAt = (daily,date) => {
+    const i = daily&&Array.isArray(daily.time) ? daily.time.indexOf(date) : -1;
+    if(i<0) return null;
+    const v = k => num(daily[k]&&daily[k][i]);
+    const d = {date, code:v("weather_code"), min:v("temperature_2m_min"), max:v("temperature_2m_max"), rain:v("precipitation_sum"), chance:v("precipitation_probability_max")};
+    return d.min===null||d.max===null ? null : d;
+  };
+
+  const most = list => { const v = list.filter(x=>x!==null); return v.length?Math.max(...v):null; };
+  const least = list => { const v = list.filter(x=>x!==null); return v.length?Math.min(...v):null; };
+  function summarise(hours){
+    const feels = hours.map(x=>x.feels===null?x.temp:x.feels);
+    const lo = least(feels); if(lo===null) return null;
+    return {lo, hi:most(feels), rain:hours.reduce((p,x)=>p+(x.rain||0),0), chance:most(hours.map(x=>x.chance)), wind:most(hours.map(x=>x.wind)), uv:most(hours.map(x=>x.uv)), codes:hours.map(x=>x.code)};
+  }
+
+  // What the forecast says for "now", read in the clock of the chosen place
+  function view(data, nowMs){
+    if(!valid(data)) return null;
+    const now = new Date(nowMs+(num(data.utc_offset_seconds)||0)*1000).toISOString().slice(0,16), date = now.slice(0,10), hour = +now.slice(11,13);
+    const today = dayAt(data.daily,date); if(!today) return null;
+    const H = data.hourly, v = (k,i) => num(H[k]&&H[k][i]);
+    const hours = H.time.map((t,i)=>({t, temp:v("temperature_2m",i), feels:v("apparent_temperature",i), chance:v("precipitation_probability",i), rain:v("precipitation",i), code:v("weather_code",i), wind:v("wind_speed_10m",i), uv:v("uv_index",i)}));
+    const di = data.daily.time.indexOf(date), tomorrow = dayAt(data.daily, data.daily.time[di+1]);
+    const late = hour>=20 && !!tomorrow;                       // in the evening, advise for tomorrow
+    const day = late ? tomorrow.date : date;
+    const from = late ? day+"T07:00" : date+"T"+pad(hour)+":00", to = day+(late||hour<22?"T22:00":"T23:00");
+    const slot = hours.filter(x=>x.t>=from && x.t<=to);
+    const thisHour = hours.find(x=>x.t===date+"T"+pad(hour)+":00") || {};
+    const c = data.current, clock = s => Date.parse(s+":00Z");
+    const live = c && typeof c.time==="string" && Math.abs(clock(c.time)-clock(now))<=75*60000;
+    const current = live ? {temp:num(c.temperature_2m), feels:num(c.apparent_temperature), code:num(c.weather_code), wind:num(c.wind_speed_10m), rain:num(c.precipitation)}
+      : {temp:thisHour.temp??null, feels:thisHour.feels??null, code:thisHour.code??null, wind:thisHour.wind??null, rain:thisHour.rain??null};
+    return {date, hour, late, day, today, tomorrow, now:current, live:!!live, hours:slot, window:summarise(slot)};
+  }
+
+  // Clothes for a stretch of the day: lowest and highest "feels like", rain, snow, wind and sun
+  function advice(w){
+    if(!w) return null;
+    const t = (2*w.lo+w.hi)/3;
+    const outfit = t<=2 ? "Winter coat, warm jumper, hat, gloves and scarf" : t<=6 ? "Winter coat and warm jumper" : t<=12 ? "Coat and jumper"
+      : t<=17 ? "Light jacket or jumper" : t<=23 ? "T-shirt with a light layer" : "Light, breathable clothes";
+    const items = [{wear:outfit, why:"Feels like "+deg(w.lo)+(Math.round(w.lo)===Math.round(w.hi)?"":" to "+deg(w.hi))+"."}], short = [outfit];
+    const add = (wear,why,key) => { items.push({wear,why}); if(key) short.push(wear); };
+    const snow = w.codes.some(c=>SNOW.includes(c)), ice = w.codes.some(c=>ICE.includes(c));
+    const wet = (w.chance!==null&&w.chance>=50) || w.rain>=1;
+    const odds = w.chance===null ? "" : " (chance up to "+Math.round(w.chance)+"%)";
+    if(ice) add("Shoes with good grip","Freezing rain is forecast, so the ground may be icy.",true);
+    if(snow) add("Waterproof boots","Snow is forecast.",true);
+    if(wet){
+      if(w.wind!==null&&w.wind>=40) add("Rain jacket with a hood","Rain"+odds+" and wind up to "+Math.round(w.wind)+" km/h: an umbrella may not hold.",true);
+      else add("Take an umbrella","Rain is likely"+odds+".",true);
+      if(!snow&&!ice) add("Shoes that keep water out","The ground will be wet.");
+    } else if(w.chance!==null&&w.chance>=30) add("Maybe a small umbrella","Some risk of rain"+odds+".",true);
+    if(!wet&&w.wind!==null&&w.wind>=40) add("Something windproof","Wind up to "+Math.round(w.wind)+" km/h.",true);
+    if(w.uv!==null&&w.uv>=6) add("Sunscreen and sunglasses","The sun is strong (UV "+Math.round(w.uv)+").",true);
+    if(w.hi-w.lo>=8) add("Dress in layers","The temperature changes a lot during the day.");
+    if(w.hi>=28) add("Take water","It will be hot.",true);
+    return {items, short:short.join(". ")+"."};
+  }
+
+  return {SERVICES, describe, deg, mainURL, modelURL, searchURL, postcodeURL, townURL, places, communes, valid, dayAt, view, advice};
+})();
+</script>
+<script id="core">
+const Core = (() => {
+  const OUT_CATS = ["Groceries","Eating out","Transport","Housing","Bills & phone","Subscriptions","Shopping","Health","Leisure","Travel","Bank fees","Taxes","Sent to people","Other"];
+  const IN_CATS = ["Salary","Benefits","Refund","Money received","Other income"];
+  const SAVINGS = ["Livret A","LDDS","LEP","PEL","Other savings"];
+  const TYPES = {expense:"Expense",income:"Income",withdraw:"Cash withdrawal",send:"Money sent",save:"To savings",unsave:"From savings"};
+
+  const norm = s => String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[’]/g,"'").replace(/\s+/g," ").trim();
+  const pad = n => String(n).padStart(2,"0");
+  const isoDate = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+  const validDate = (y,m,d) => { const x = new Date(y,m-1,d); return x.getFullYear()===y && x.getMonth()===m-1 && x.getDate()===d ? isoDate(x) : null; };
+  const dayNum = s => Date.UTC(+s.slice(0,4), +s.slice(5,7)-1, +s.slice(8,10))/864e5;
+  const addMonths = (mk,n) => { const d = new Date(+mk.slice(0,4), +mk.slice(5,7)-1+n, 1); return d.getFullYear()+"-"+pad(d.getMonth()+1); };
+
+  // "1 234,56", "1.234,56", "1,234.56", "12" -> cents (always positive); null if unreadable
+  function toCents(str){
+    let s = String(str==null?"":str).replace(/[\s  €+]|EUR/gi,"").replace(/^[-−]/,"");
+    if(!/^\d[\d.,]*$/.test(s)) return null;
+    const m = s.match(/[.,](\d{1,2})$/);
+    let dec = "00";
+    if(m){ dec = (m[1]+"0").slice(0,2); s = s.slice(0,-m[0].length); }
+    if(/[.,]/.test(s) && !/^\d{1,3}([.,]\d{3})+$/.test(s)) return null;
+    const v = Number(s.replace(/[.,]/g,""))*100 + Number(dec);
+    return Number.isSafeInteger(v) && v < 1e12 ? v : null;
+  }
+
+  const RULES = [
+    ["Eating out",/uber ?eats|deliveroo|mc ?do(nald'?s?)?\b|burger ?king|\bkfc\b|quick\b|starbucks|boulang|patisserie|restaurant|\bresto\b|brasserie|\bcafe\b|pizz|sushi|kebab|tacos|subway|paul\b|just ?eat|too good to go|crous/],
+    ["Groceries",/carrefour|leclerc|auchan|\blidl\b|intermarche|monoprix|franprix|\baldi\b|super ?u\b|hyper ?u\b|\bu express|casino|picard|biocoop|naturalia|grand frais|\bnetto\b|cora\b|supermarche|epicerie/],
+    ["Transport",/\bsncf\b|\bratp\b|navigo|\buber\b|\bbolt\b|blablacar|total ?energies|\btotal\b|\besso\b|\bshell\b|\bavia\b|station service|carburant|peage|autoroute|parking|velib|\blime\b|\btcl\b|\btbm\b|transdev|keolis/],
+    ["Travel",/airbnb|booking\.?com|hotel|ryanair|easyjet|air ?france|transavia|vueling|expedia/],
+    ["Subscriptions",/netflix|spotify|disney|prime video|amazon prime|apple\.com|icloud|youtube|deezer|canal ?\+|canalplus|crunchyroll|basic.?fit|fitness park|abonnement|openai|anthropic/],
+    ["Bills & phone",/\borange\b|\bsfr\b|bouygues|free mobile|\bfree (telecom|fixe|hautdebit)|\bsosh\b|\bedf\b|\bengie\b|veolia|\beau\b|electricite|assurance|\bmaif\b|\bmacif\b|\bmaaf\b|\baxa\b|internet/],
+    ["Housing",/\bloyer\b|\brent\b|foncia|nexity|syndic|ikea|leroy merlin|castorama|bricomarche|brico ?depot/],
+    ["Health",/pharma|docteur|\bdr\b|medecin|dentiste|mutuelle|hopital|laboratoire|opticien|\bcpam\b|doctolib/],
+    ["Shopping",/amazon|\bamzn\b|\bfnac\b|darty|boulanger\b|decathlon|\bzara\b|\bh ?& ?m\b|kiabi|vinted|zalando|shein|temu|aliexpress|\baction\b|sephora|primark|uniqlo|leboncoin/],
+    ["Leisure",/cinema|\bugc\b|pathe|gaumont|steam|playstation|nintendo|xbox|concert|theatre|musee|bowling|\bbar\b|\bpub\b|fdj\b/],
+    ["Taxes",/impot|\bdgfip\b|tresor public|taxe|amende/],
+    ["Bank fees",/cotisation|frais (bancaire|de tenue|carte)|commission d'intervention|agios|interets debiteurs/],
+  ];
+  const merchantKey = desc => norm(desc).replace(/caisse d'? ?epargne/g," ").replace(/\b(cb|carte|paiement|achat|prlv|prelevement|sepa|vir|virement|fact|facture)\b/g," ").replace(/[^a-z& ]+/g," ").split(" ").filter(w=>w.length>1).slice(0,3).join(" ");
+
+  // Names the app writes itself when an alert has no shop name. They are never remembered.
+  const GENERIC = ["", "card payment","bank alert","bank operation","money sent","money received","expense","cash expense"];
+  const nameKey = desc => { const k = merchantKey(desc); return GENERIC.includes(k) ? "" : k; };
+  const own = (o,k) => !!o && Object.prototype.hasOwnProperty.call(o,k);
+
+  // True when the app should ask what a bank payment was
+  const needsType = (x, rules) => group(x.t)==="out" && x.src!=="manual" && !x.ok && !(nameKey(x.desc) && own(rules,nameKey(x.desc)) && OUT_CATS.includes(rules[nameKey(x.desc)]));
+
+  // One question per bank name; payments without a name are asked one by one
+  function pending(tx, rules){
+    const groups = new Map();
+    for(const x of [...tx].sort(newestFirst)){
+      if(!needsType(x,rules)) continue;
+      const key = nameKey(x.desc), id = key || "#"+x.id;
+      if(!groups.has(id)) groups.set(id,{id, key, name:x.desc, items:[], total:0});
+      const g = groups.get(id); g.items.push(x); g.total += x.a;
+    }
+    return [...groups.values()];
+  }
+  const newestFirst = (a,b) => a.d<b.d?1 : a.d>b.d?-1 : a.id<b.id?1:-1;
+  const recent = (tx, today, n) => tx.filter(x=>group(x.t)==="out" && x.d<=today).sort(newestFirst).slice(0,n);
+
+  function categorize(text, type, rules){
+    const key = nameKey(text);
+    const learned = type==="income" && own(rules,"in:"+key) ? rules["in:"+key] : key && own(rules,key) ? rules[key] : null;
+    const n = norm(text);
+    if(type==="income"){
+      if(IN_CATS.includes(learned)) return learned;
+      if(/salaire|\bpaie\b|paye\b|salary|traitement/.test(n)) return "Salary";
+      if(/\bcaf\b|allocation|pension|retraite|france travail|pole emploi|\bcpam\b|bourse|prime d'activite/.test(n)) return "Benefits";
+      if(/rembours|refund|avoir/.test(n)) return "Refund";
+      if(/virement|\bvir\b|wero|paylib|recu/.test(n)) return "Money received";
+      return "Other income";
+    }
+    if(type!=="expense" && type!=="send") return "";
+    if(OUT_CATS.includes(learned)) return learned;
+    for(const [c,re] of RULES) if(re.test(n)) return c;
+    return type==="send" ? "Sent to people" : "Other";
+  }
+
+  const savingsName = n => /\bldds?\b/.test(n)?"LDDS" : /\blep\b/.test(n)?"LEP" : /\bpel\b/.test(n)?"PEL" : /livret ?a\b/.test(n)?"Livret A" : "Other savings";
+  const stripBank = n => n.replace(/caisse d'? ?epargne( [a-z-]+)?/g," ");
+  const SAV_RE = /\blivret|\bldds?\b|\blep\b|\bpel\b|\bcel\b|\bepargne\b/;
+
+  function detectType(text, sign){
+    const n = stripBank(norm(text));
+    const transfer = /\bvir\b|virement|versement|transfert/.test(n);
+    if(/\bretrait\b|\bret dab\b|\bdab\b|distributeur/.test(n)) return {t:"withdraw",sure:true};
+    if(SAV_RE.test(n) && (transfer || /livret/.test(n))){
+      let from;
+      if(sign) from = sign>0;
+      else from = /(depuis|du) (votre |le )?(compte )?(livret|ldd|lep|pel|cel)/.test(n);
+      return {t: from?"unsave":"save", sav:savingsName(n), sure:true};
+    }
+    if(sign>0) return {t:"income",sure:true};
+    if(sign<0) return {t: transfer||/wero|paylib/.test(n) ? "send":"expense", sure:true};
+    if(/(virement|wero|paylib|somme)[^.]{0,25}\b(recu|entrant)|\bvous avez recu\b|\brecu (un|de)\b|credite|versement de salaire|salaire|rembours|allocation|pension|avoir de/.test(n)) return {t:"income",sure:true};
+    if(/(virement|wero|paylib)[^.]{0,25}\b(emis|envoye|sortant)|vous avez envoye|envoi (de|d'argent)|virement vers/.test(n)) return {t:"send",sure:true};
+    if(/prelevement|\bprlv\b|paiement|achat|\bcarte\b|\bcb\b|debite?\b|apple pay|cheque/.test(n)) return {t:"expense",sure:true};
+    if(/wero|paylib/.test(n)) return {t:"send",sure:false};
+    return {t:"expense",sure:false};
+  }
+
+  const hash = s => { let h = 2166136261; for(let i=0;i<s.length;i++){ h ^= s.charCodeAt(i); h = Math.imul(h,16777619); } return (h>>>0).toString(36); };
+
+  const NUM = "(?:\\d{1,3}(?:[ \\u00a0\\u202f.,]\\d{3})+|\\d+)(?:[.,]\\d{1,2})?";
+  const AMOUNT = new RegExp("(?:€|\\bEUR)\\s?([-+−]?\\s?"+NUM+")(?![\\d])|(?<![\\d.,])([-+−]?\\s?"+NUM+")\\s?(?:€|EUR\\b|euros?\\b)","gi");
+
+  function findAmount(text){
+    const all = [...text.matchAll(AMOUNT)];
+    for(const m of all){
+      const before = norm(text.slice(Math.max(0,m.index-28), m.index));
+      if(/(solde|plafond|disponible|encours)[^.;]{0,20}$/.test(before)) continue;
+      const cents = toCents((m[1]||m[2]).replace(/\+/,""));
+      if(cents) return {cents, match:m[0]};
+    }
+    return null;
+  }
+
+  function findMerchant(text, amountText){
+    const stop = "(?=\\s+(?:le|du|avec|pour|d'un|a été|a ete|à \\d)\\b|\\s+\\d{1,2}/\\d{1,2}|[,;(|\\n]|\\.(?:\\s|$)|$)";
+    let m = text.match(new RegExp("\\bchez\\s+(.+?)"+stop,"i")) || text.match(new RegExp("(?:^|\\s)(?:à|À|@)\\s+(?=[A-ZÀ-Ý])(.+?)"+stop));
+    let out = m ? m[1] : text.replace(amountText," ").replace(/caisse d['’ ]?[eé]pargne/ig," ");
+    out = out.replace(/\s+/g," ").replace(/^[\s|:;,.-]+|[\s|:;,.-]+$/g,"");
+    return out.slice(0,80) || "Bank alert";
+  }
+
+  // Replace leftover bank wording with a readable description
+  function tidy(text, d){
+    if(d.t==="withdraw") return "Cash withdrawal";
+    if(d.t==="save") return "To "+d.sav;
+    if(d.t==="unsave") return "From "+d.sav;
+    const out = text.replace(/^(confirmation (de |d'un )?)?(paiement|achat|pr[ée]l[èe]vement)(\s+(par|de|carte|cb|à distance|a distance|chez))*(?![a-zà-ÿ])\s*:?\s*/i,"").trim();
+    if((d.t==="income"||d.t==="send") && /^((un |votre )?(virement|re[cç]u|[ée]mis|envoy[ée]|de|d'un|:|-)\s*)*$/i.test(out)) return d.t==="income"?"Money received":"Money sent";
+    return out || "Card payment";
+  }
+
+  function splitAlerts(text){
+    const clean = String(text).replace(/\r/g,"");
+    if(clean.includes("@@")) return clean.split("@@").map(s=>s.trim()).filter(Boolean);
+    const out = []; let held = [];
+    for(const line of clean.split("\n").map(s=>s.trim())){
+      if(!line){ if(held.length){ out.push(held.join(" ")); held=[]; } continue; }
+      held.push(line);
+      if(findAmount(line)){ out.push(held.join(" ")); held=[]; }
+    }
+    if(held.length) out.push(held.join(" "));
+    return out;
+  }
+
+  // What was typed into the iPhone cash button, such as "12,50 bread" or "bread 5"
+  function parseCash(input){
+    const str = String(input).replace(/\s+/g," ").trim();
+    const num = "(?<![\\d.,])(\\d{1,6}(?:[.,]\\d{1,2})?)(?!\\d|[.,]\\d)";
+    const euro = "\\s?(?:€|(?:euros?|eur|e)(?![a-zà-ÿ-]))";
+    const find = re => str.match(new RegExp(re,"i"));
+    const first = find("^"+num), last = find(num+"$");
+    const decimals = m => /[.,]/.test(m[1]);
+    const m = find(num+euro) || find("€\\s?"+num) || (first && last && first.index!==last.index && !decimals(first) && decimals(last) ? last : first) || last;
+    const a = m && toCents(m[1]);
+    if(!a) return null;
+    const desc = (str.slice(0,m.index)+" "+str.slice(m.index+m[0].length)).replace(/\s+/g," ").replace(/^[\s|:;,.-]+|[\s|:;,.-]+$/g,"").slice(0,80);
+    return {a, desc:desc||"Cash expense"};
+  }
+
+  function parseAlerts(text, today, rules){
+    const items = [], ignored = [], count = {};
+    for(const block of splitAlerts(text)){
+      let body = block.replace(/\n+/g," ").trim(), captured = null, minute = null;
+      let head = body.match(/^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d):(\d\d)\S*)?\s*\|?\s*/) ;
+      if(head){ captured = validDate(+head[1],+head[2],+head[3]); if(head[4]) minute = dayNum(captured||today)*1440 + +head[4]*60 + +head[5]; body = body.slice(head[0].length); }
+      else if((head = body.match(/^(\d\d)\/(\d\d)\/(\d{4})(?:[ ,à]+(\d\d)[:h](\d\d))?\s*\|\s*/))){ captured = validDate(+head[3],+head[2],+head[1]); if(head[4]) minute = dayNum(captured||today)*1440 + +head[4]*60 + +head[5]; body = body.slice(head[0].length); }
+      const n = norm(body);
+      let h = hash(norm(block)); count[h] = (count[h]||0)+1; h = "a"+h+"-"+count[h];
+      const cash = body.match(/^cash\s*\|\s*/i);
+      if(cash){
+        const c = parseCash(body.slice(cash[0].length));
+        if(!c){ ignored.push({reason:"Cash note without an amount", raw:block.slice(0,240)}); continue; }
+        items.push({d:captured||today, t:"expense", a:c.a, desc:c.desc, cat:categorize(c.desc,"expense",rules), m:"cash", sav:"Livret A", src:"cash", h, raw:block.slice(0,240), minute, notes:["Paid in cash."]});
+        continue;
+      }
+      let reason = null;
+      if(/refus|rejet|echec|annule|n'a pas (pu )?(ete|abouti)|declined/.test(n)) reason = "Refused or cancelled payment";
+      else if(/plafond|\b80 ?%/.test(n)) reason = "Card limit warning";
+      else if(/secur.?pass|\bvalidez\b|a valider|code de (validation|securite)/.test(n)) reason = "Security request";
+      else if(/\bsolde\b/.test(n) && !/paiement|retrait|virement|prelevement|achat|versement/.test(n)) reason = "Balance information";
+      const found = findAmount(body);
+      if(!reason && !found) reason = "No amount in euros found";
+      if(reason){ ignored.push({reason, raw:block.slice(0,240)}); continue; }
+      const ref = captured || today;
+      let date = ref;
+      const dm = body.replace(found.match," ").match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?\b/);
+      if(dm){
+        let y = dm[3] ? (dm[3].length===2 ? 2000+ +dm[3] : +dm[3]) : +ref.slice(0,4);
+        let c = validDate(y,+dm[2],+dm[1]);
+        if(c && !dm[3] && c>ref) c = validDate(y-1,+dm[2],+dm[1]);
+        if(c && c<=ref && dayNum(ref)-dayNum(c)<400) date = c;
+      }
+      const d = detectType(body, 0);
+      const desc = tidy(findMerchant(body, found.match), d);
+      const item = {d:date, t:d.t, a:found.cents, desc, cat:categorize(desc+" "+body, d.t, rules), m:"account", sav:d.sav||"Livret A", src:"alert", h, raw:block.slice(0,240), minute, notes:[]};
+      if(rules && rules[merchantKey(desc)]) item.cat = categorize(desc, d.t, rules);
+      if(!d.sure) item.notes.push("Type unclear. Check it before adding.");
+      if(!captured && !dm) item.notes.push("No date in this alert, so today's date is used.");
+      items.push(item);
+    }
+    return {items, ignored};
+  }
+
+  function csvRows(text){
+    const lines = text.split("\n",40).join("\n");
+    const delim = [";","\t",","].map(d=>[d,lines.split(d).length]).sort((a,b)=>b[1]-a[1])[0][0];
+    const rows = []; let row = [], cell = "", q = false;
+    for(let i=0;i<text.length;i++){
+      const c = text[i];
+      if(q){ if(c==='"'){ if(text[i+1]==='"'){cell+='"';i++;} else q=false; } else cell+=c; }
+      else if(c==='"' && cell==="") q = true;
+      else if(c===delim){ row.push(cell); cell=""; }
+      else if(c==="\n"){ row.push(cell); rows.push(row); row=[]; cell=""; }
+      else if(c!=="\r") cell+=c;
+    }
+    if(cell!==""||row.length){ row.push(cell); rows.push(row); }
+    return rows;
+  }
+
+  function parseDate(s){
+    let m = String(s||"").trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d{2})$/);
+    if(m) return validDate(m[3].length===2?2000+ +m[3]:+m[3], +m[2], +m[1]);
+    m = String(s||"").trim().match(/^(\d{4})-(\d\d)-(\d\d)/);
+    return m ? validDate(+m[1],+m[2],+m[3]) : null;
+  }
+
+  function parseCSV(text, rules){
+    const rows = csvRows(String(text).replace(/^﻿/,""));
+    let hi = -1, col = {};
+    for(let i=0;i<Math.min(rows.length,30);i++){
+      const h = rows[i].map(norm);
+      const find = (...res) => { for(const r of res){ const k = h.findIndex(x=>r.test(x)); if(k>=0) return k; } return -1; };
+      const c = {date:find(/^date (de l')?operation/,/^date$/,/^date de comptabilisation/,/^date/), label:find(/^libelle simplifie/,/^libelle/,/^description|^label/), long:find(/^libelle operation/,/^detail/,/^informations/), debit:find(/^debit/), credit:find(/^credit/), amount:find(/^montant|^amount/), ref:find(/^reference/,/^numero d'operation/)};
+      if(c.date>=0 && c.label>=0 && (c.amount>=0 || (c.debit>=0&&c.credit>=0))){ hi=i; col=c; break; }
+    }
+    if(hi<0) return {error:"This file has no columns I recognise. It needs a date, a label (Libelle) and either Debit and Credit or Montant."};
+    const items = [], ignored = [], count = {};
+    for(const r of rows.slice(hi+1)){
+      if(!r.some(x=>x.trim())) continue;
+      const get = k => k>=0 ? (r[k]||"").trim() : "";
+      const date = parseDate(get(col.date));
+      let sign = 0, cents = null;
+      for(const [k,s] of [[col.debit,-1],[col.credit,1]]) if(toCents(get(k))){ cents=toCents(get(k)); sign=s; }
+      if(!cents && toCents(get(col.amount))){ cents = toCents(get(col.amount)); sign = /^\s*[-−]/.test(get(col.amount)) ? -1 : 1; }
+      if(!date || !cents){ ignored.push({reason:"No date or amount", raw:r.join(" ; ").slice(0,240)}); continue; }
+      const label = get(col.label), long = col.long!==col.label ? get(col.long) : "";
+      const both = label+" "+long;
+      const d = detectType(both, sign);
+      const desc = (label||long||"Bank operation").replace(/\s+/g," ").slice(0,80);
+      let h = hash(norm([date,both,sign*cents,get(col.ref)].join("|"))); count[h]=(count[h]||0)+1; h="c"+h+"-"+count[h];
+      const item = {d:date,t:d.t,a:cents,desc,cat:categorize(rules&&rules[merchantKey(desc)]?desc:both,d.t,rules),m:"account",sav:d.sav||"Livret A",src:"csv",h,raw:r.filter(x=>x.trim()).join(" ; ").slice(0,240),notes:[]};
+      if(/debit differe|facturettes? (cb|carte)|releve (de )?(carte|cb)/.test(norm(both))) { item.notes.push("Looks like a monthly total of deferred-debit card payments. Adding it as well as each payment would count them twice."); item.hold = true; }
+      items.push(item);
+    }
+    return {items, ignored};
+  }
+
+  const group = t => (t==="expense"||t==="send") ? "out" : t;
+
+  // Marks each candidate: seen (reviewed before), dup (matches something already recorded), include (ticked by default)
+  function markDuplicates(items, existing, seen){
+    const seenSet = new Set([...(seen||[]), ...existing.map(x=>x.h).filter(Boolean)]);
+    const used = new Set(), accepted = [];
+    for(const it of items){ it.seen = seenSet.has(it.h); if(it.seen){ const e = existing.find(x=>x.h===it.h); if(e) used.add(e.id); } }
+    for(const it of items){
+      let dup = false;
+      if(!it.seen){
+        const match = existing.filter(e=>!used.has(e.id) && e.a===it.a && group(e.t)===group(it.t) && (e.m||"account")===(it.m||"account") && Math.abs(dayNum(e.d)-dayNum(it.d))<=3 && !(e.src===it.src && e.h))
+          .sort((x,y)=>Math.abs(dayNum(x.d)-dayNum(it.d))-Math.abs(dayNum(y.d)-dayNum(it.d)))[0];
+        if(match){ used.add(match.id); dup = true; it.notes.push("Possibly already recorded: "+match.desc+" on "+match.d+"."); }
+        else if(it.minute!=null && accepted.some(o=>o.a===it.a && group(o.t)===group(it.t) && o.m===it.m && Math.abs(o.minute-it.minute)<=5)){ dup = true; it.notes.push("Same amount as another alert within 5 minutes. It may be the same payment."); }
+        if(!dup && it.minute!=null) accepted.push(it);
+      }
+      it.include = !it.seen && !dup && !it.hold && !it.notes.some(x=>x.startsWith("Type unclear"));
+    }
+    return items;
+  }
+
+  function stats(tx){
+    const s = {income:0,spent:0,saved:0,withdrawn:0,cashSpent:0,cats:{}};
+    for(const x of tx){
+      if(x.t==="income") s.income+=x.a;
+      else if(x.t==="expense"||x.t==="send"){ s.spent+=x.a; if(x.m==="cash") s.cashSpent+=x.a; const c=x.cat||"Other"; s.cats[c]=(s.cats[c]||0)+x.a; }
+      else if(x.t==="save") s.saved+=x.a; else if(x.t==="unsave") s.saved-=x.a;
+      else if(x.t==="withdraw") s.withdrawn+=x.a;
+    }
+    s.left = s.income - s.spent;
+    return s;
+  }
+
+  function balances(tx, start, today){
+    if(!start || !start.date) return null;
+    const b = {account:start.account||0, cash:start.cash||0, sav:{...(start.sav||{})}};
+    for(const x of tx){
+      if(x.d<start.date || x.d>today) continue;
+      const pocket = x.m==="cash" ? "cash" : "account";
+      if(x.t==="expense"||x.t==="send") b[pocket]-=x.a;
+      else if(x.t==="income") b[pocket]+=x.a;
+      else if(x.t==="withdraw"){ b.account-=x.a; b.cash+=x.a; }
+      else if(x.t==="save"){ b.account-=x.a; b.sav[x.sav]=(b.sav[x.sav]||0)+x.a; }
+      else if(x.t==="unsave"){ b.account+=x.a; b.sav[x.sav]=(b.sav[x.sav]||0)-x.a; }
+    }
+    b.savings = Object.values(b.sav).reduce((p,q)=>p+q,0);
+    return b;
+  }
+
+  const lastDay = mk => new Date(+mk.slice(0,4), +mk.slice(5,7), 0).getDate();
+
+  // Running total of spending for each day of a month, up to "today" for the current month
+  function pace(tx, mk, today){
+    const n = mk<today.slice(0,7) ? lastDay(mk) : mk===today.slice(0,7) ? +today.slice(8,10) : 0;
+    const days = new Array(n).fill(0);
+    for(const x of tx) if(x.d.slice(0,7)===mk && group(x.t)==="out"){ const i = +x.d.slice(8,10)-1; if(i<n) days[i]+=x.a; }
+    let sum = 0; return days.map(v=>sum+=v);
+  }
+
+  // Balances at the end of each month; null for months before the starting date or in the future
+  function balanceHistory(tx, start, months, today){
+    return months.map(mk => {
+      const end = mk+"-"+pad(lastDay(mk)), upTo = end<today ? end : today;
+      if(!start || !start.date || end<start.date || mk>today.slice(0,7)) return null;
+      return balances(tx, start, upTo);
+    });
+  }
+
+  // Slices for the donut: the categories with a fixed colour, then everything else together
+  function shares(cats, fixed){
+    const out = fixed.map((c,i)=>({name:c, v:cats[c]||0, slot:i})).filter(x=>x.v>0);
+    const rest = Object.entries(cats).reduce((p,[c,v])=>fixed.includes(c)?p:p+v,0);
+    if(rest>0) out.push({name:"Everything else", v:rest, slot:-1});
+    return out;
+  }
+
+  function recurring(tx, mk){
+    const from = addMonths(mk,-5), groups = {};
+    for(const x of tx){
+      const m = x.d.slice(0,7);
+      if(group(x.t)!=="out" || m<from || m>mk || ["Groceries","Eating out","Shopping"].includes(x.cat)) continue;
+      const k = merchantKey(x.desc); if(!k) continue;
+      (groups[k] = groups[k]||[]).push(x);
+    }
+    const out = [];
+    for(const [key,list] of Object.entries(groups)){
+      const months = new Set(list.map(x=>x.d.slice(0,7)));
+      const fixed = ["Subscriptions","Bills & phone","Housing"].includes(list[list.length-1].cat);
+      if(months.size < (fixed?2:3) || list.length > months.size*1.34) continue;
+      const amounts = list.map(x=>x.a).sort((a,b)=>a-b), med = amounts[Math.floor(amounts.length/2)];
+      if(amounts.some(a=>Math.abs(a-med)>med*0.12)) continue;
+      const last = [...list].sort((a,b)=>a.d<b.d?1:-1)[0];
+      if(last.d.slice(0,7) < addMonths(mk,-1)) continue;
+      let day = +last.d.slice(8,10);
+      // a bill taken on the last day of a short month keeps its usual later day
+      if(day===lastDay(last.d.slice(0,7))) day = Math.max(...list.map(x=>+x.d.slice(8,10)));
+      out.push({desc:last.desc, a:last.a, key, last:last.d, day});
+    }
+    return out.sort((a,b)=>b.a-a.a);
+  }
+
+  // Bills expected from now on: repeating payments found in the history, plus the ones typed in
+  function nextBills(tx, settings, today){
+    const mk = today.slice(0,7), past = tx.filter(x=>x.d<=today), out = [];
+    const typed = settings.bills||[], hidden = new Set(settings.hidden||[]);
+    const dateIn = (m,day) => m+"-"+pad(Math.min(day,lastDay(m)));
+    const taken = new Set();
+    for(const b of typed){
+      const key = b.key||merchantKey(b.name); if(key) taken.add(key);
+      const paid = date => !!key && past.some(x=>group(x.t)==="out" && merchantKey(x.desc)===key && Math.abs(dayNum(x.d)-dayNum(date))<=6);
+      let m = mk, date = dateIn(m,b.day);
+      while(date<today || paid(date)){ m = addMonths(m,1); date = dateIn(m,b.day); }
+      out.push({id:b.id, key, name:b.name, a:b.a, day:b.day, date, days:dayNum(date)-dayNum(today), typed:true});
+    }
+    for(const r of recurring(past, mk)){
+      if(hidden.has(r.key) || taken.has(r.key)) continue;
+      let m = addMonths(r.last.slice(0,7),1), date = dateIn(m,r.day);
+      while(dayNum(today)-dayNum(date)>3){ m = addMonths(m,1); date = dateIn(m,r.day); }
+      out.push({id:null, key:r.key, name:r.desc, a:r.a, day:r.day, date, days:dayNum(date)-dayNum(today), typed:false});
+    }
+    return out.sort((a,b)=>a.date<b.date?-1 : a.date>b.date?1 : b.a-a.a);
+  }
+
+  function insights(tx, settings, mk, today, fmt){
+    const inMonth = m => tx.filter(x=>x.d.slice(0,7)===m);
+    const cur = inMonth(mk), s = stats(cur), out = [];
+    const add = (tone,title,text) => out.push({tone,title,text});
+    if(!cur.length) return out;
+    const running = mk===today.slice(0,7), day = +today.slice(8,10);
+    const prevAll = inMonth(addMonths(mk,-1));
+    const prev = stats(running ? prevAll.filter(x=>+x.d.slice(8,10)<=day) : prevAll);
+    const span = Math.min(day, new Date(+mk.slice(0,4), +mk.slice(5,7)-1, 0).getDate());
+    if(s.income>0){
+      if(s.left>=0) add("good","You kept "+Math.round(s.left/s.income*100)+"% of your income", fmt(s.left)+" of "+fmt(s.income)+(running?" has not been spent so far this month.":" was not spent that month."));
+      else add("warn","Spending is "+fmt(-s.left)+" above income", "Money out is "+fmt(s.spent)+" against "+fmt(s.income)+" in."+(running?" This can change if income is still to arrive.":""));
+    }
+    if(prev.spent>0){
+      const diff = s.spent-prev.spent;
+      add(diff>0?"warn":"good", diff===0?"Same spending as the month before":"Spending is "+(diff>0?"up ":"down ")+fmt(Math.abs(diff)), (running?"Compared with the first "+span+(span===1?" day":" days")+" of last month":"Compared with the month before")+": "+fmt(s.spent)+" now, "+fmt(prev.spent)+" then.");
+    }
+    const cats = Object.entries(s.cats).sort((a,b)=>b[1]-a[1]);
+    if(cats.length) add("info", cats[0][0]+" is your biggest category", fmt(cats[0][1])+", or "+Math.round(cats[0][1]/s.spent*100)+"% of spending.");
+    const past = [1,2,3].map(i=>inMonth(addMonths(mk,-i))).filter(l=>l.length).map(stats);
+    if(past.length){
+      cats.map(([c,v])=>({c,v,avg:past.reduce((p,q)=>p+(q.cats[c]||0),0)/past.length})).filter(r=>r.avg>0 && r.v>r.avg*1.3 && r.v-r.avg>=3000)
+        .sort((a,b)=>(b.v-b.avg)-(a.v-a.avg)).slice(0,2).forEach(r=>add("warn",r.c+" is higher than usual",fmt(r.v)+" against an average of "+fmt(Math.round(r.avg))+" over "+past.length+(past.length===1?" earlier month.":" earlier months.")));
+    }
+    const budgets = settings.budgets||{};
+    for(const [c,limit] of Object.entries(budgets)){
+      const v = s.cats[c]||0;
+      if(limit>0 && v>limit) add("warn",c+" is over budget",fmt(v)+" spent, "+fmt(v-limit)+" above your "+fmt(limit)+" limit.");
+      else if(limit>0 && v>=limit*0.8) add("warn",c+" is close to its budget",fmt(limit-v)+" left of "+fmt(limit)+".");
+    }
+    const flex = cats.find(([c])=>["Eating out","Shopping","Leisure","Subscriptions"].includes(c));
+    if(flex && flex[1]>=2000) add("info","Where you could save: "+flex[0],"Spending 20% less here would keep "+fmt(Math.round(flex[1]*0.2))+" a month, about "+fmt(Math.round(flex[1]*0.2)*12)+" a year at this level.");
+    const rec = recurring(tx, mk);
+    if(rec.length){ const total = rec.reduce((p,q)=>p+q.a,0); add("info","Repeating payments: about "+fmt(total)+" a month", rec.slice(0,6).map(r=>r.desc+" "+fmt(r.a)).join(", ")+(rec.length>6?" and "+(rec.length-6)+" more":"")+". Check that you still use each one."); }
+    if(s.saved>0) add("good","You moved "+fmt(s.saved)+" to savings", s.income>0?"That is "+Math.round(s.saved/s.income*100)+"% of the money that came in.":"Money moved to savings is not counted as spending.");
+    else if(s.saved<0) add("warn","You took "+fmt(-s.saved)+" out of savings","More came out of savings than went in.");
+    else if(s.left>5000) add("info","Nothing moved to savings yet","You have "+fmt(s.left)+" of this month's income unspent.");
+    const small = cur.filter(x=>group(x.t)==="out" && x.a<1000);
+    if(small.length>=5) add("info",small.length+" small payments add up to "+fmt(small.reduce((p,q)=>p+q.a,0)),"Each one is under "+fmt(1000)+".");
+    const big = cur.filter(x=>group(x.t)==="out").sort((a,b)=>b.a-a.a)[0];
+    if(big) add("info","Largest payment: "+fmt(big.a), big.desc+" on "+Number(big.d.slice(8,10))+" "+new Date(+big.d.slice(0,4),+big.d.slice(5,7)-1,1).toLocaleDateString("en-GB",{month:"long"})+".");
+    if(s.withdrawn>s.cashSpent) add("info",fmt(s.withdrawn-s.cashSpent)+" of withdrawn cash has no expense yet","Add what you pay in cash to see where it goes.");
+    const other = cur.filter(x=>group(x.t)==="out" && x.cat==="Other").length;
+    if(other>=3) add("info",other+" payments are in Other","Give them a category. The app remembers it for the same shop.");
+    return out;
+  }
+
+  return {OUT_CATS,IN_CATS,SAVINGS,TYPES,norm,isoDate,addMonths,toCents,merchantKey,categorize,detectType,hash,parseAlerts,parseCSV,markDuplicates,stats,balances,nameKey,needsType,pending,recent,newestFirst,pace,balanceHistory,shares,lastDay,recurring,nextBills,insights};
+})();
+</script>
+
+<script>
+(() => {
+const C = Core;
+const $ = id => document.getElementById(id);
+const money = new Intl.NumberFormat("en-IE",{style:"currency",currency:"EUR"});
+const fmt = c => money.format(c/100);
+const whole = c => new Intl.NumberFormat("en-IE",{style:"currency",currency:"EUR",maximumFractionDigits:0}).format(c/100);
+const today = () => C.isoDate(new Date());
+const monthName = (mk,o) => new Date(+mk.slice(0,4), +mk.slice(5,7)-1, 1).toLocaleDateString("en-GB",o||{month:"long",year:"numeric"});
+const dayName = d => new Date(+d.slice(0,4), +d.slice(5,7)-1, +d.slice(8,10)).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
+const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+
+function h(tag, props, ...kids){
+  const svg = ["svg","rect","line","text","path","g","title","circle"].includes(tag);
+  const el = svg ? document.createElementNS("http://www.w3.org/2000/svg",tag) : document.createElement(tag);
+  for(const [k,v] of Object.entries(props||{})){
+    if(v==null||v===false) continue;
+    if(k.startsWith("on")) el.addEventListener(k.slice(2),v);
+    else if(k==="value"||k==="checked") el[k]=v;
+    else el.setAttribute(k, v===true?"":v);
+  }
+  for(const kid of kids.flat(Infinity)) if(kid!=null&&kid!==false) el.append(kid);
+  if(tag==="select" && props && props.value!=null) el.value = props.value;
+  return el;
+}
+
+/* ---------- state and storage ---------- */
+const emptyData = () => ({months:{}, settings:{start:null,rules:{},budgets:{},seen:[],bills:[],hidden:[]}});
+let data = emptyData(), realData = null;
+let view = "home", month = today().slice(0,7), demo = false;
+let mode = "loading", ready = false;
+let draft = newDraft(), review = null, importError = "", pasteText = "", notice = "", filter = {q:"",t:"",cat:""}, startDraft = null, confirming = "", showTable = false, range = 6, graphCat = "", lastAnswer = null, skipped = new Set();
+
+const allTx = () => Object.values(data.months).flat();
+function newDraft(t){ return {id:null,t:t||"expense",amount:"",d:today(),desc:"",cat:"",catTouched:false,m:"account",sav:"Livret A",error:""}; }
+
+function cleanTx(x){
+  if(!x||typeof x!=="object"||!C.TYPES[x.t]||!Number.isSafeInteger(x.a)||x.a<=0||!/^\d{4}-\d\d-\d\d$/.test(x.d)) return null;
+  const s = (v,n) => typeof v==="string" ? v.slice(0,n) : "";
+  return {id:s(x.id,40)||uid(), d:x.d, t:x.t, a:x.a, desc:s(x.desc,80), cat:s(x.cat,40), m:x.m==="cash"?"cash":"account", sav:C.SAVINGS.includes(x.sav)?x.sav:"Other savings", src:s(x.src,10)||"manual", h:s(x.h,40), ok:x.ok===true};
+}
+function cleanSettings(s){
+  s = s&&typeof s==="object" ? s : {};
+  const obj = v => v&&typeof v==="object"&&!Array.isArray(v) ? v : {};
+  const bills = (Array.isArray(s.bills)?s.bills:[]).filter(b=>b&&typeof b.name==="string"&&b.name&&Number.isSafeInteger(b.a)&&b.a>0&&Number.isInteger(b.day)&&b.day>=1&&b.day<=31)
+    .slice(0,100).map(b=>({id:typeof b.id==="string"&&b.id?b.id.slice(0,40):uid(), name:b.name.slice(0,80), a:b.a, day:b.day, key:typeof b.key==="string"?b.key.slice(0,80):""}));
+  const hidden = (Array.isArray(s.hidden)?s.hidden:[]).filter(k=>typeof k==="string").slice(-200);
+  return {start: s.start&&typeof s.start.date==="string" ? s.start : null, rules:{...obj(s.rules)}, budgets:{...obj(s.budgets)}, seen:Array.isArray(s.seen)?s.seen.slice(-4000):[], bills, hidden};
+}
+
+const LOCAL_KEY = "my-money-v1";
+function startLocal(){
+  mode = "local";
+  try{
+    const raw = JSON.parse(localStorage.getItem(LOCAL_KEY)||"null");
+    if(raw){ for(const [k,v] of Object.entries(raw.months||{})) data.months[k]=v.map(cleanTx).filter(Boolean); data.settings = cleanSettings(raw.settings); }
+  }catch(e){ mode = "memory"; }
+  ready = true; render();
+}
+
+function persist(){
+  if(demo || mode!=="local") return;
+  try{ localStorage.setItem(LOCAL_KEY, JSON.stringify(data)); }catch(e){ mode="memory"; banners(); }
+}
+
+/* ---------- changes ---------- */
+function putTx(list){
+  const touched = new Set();
+  for(const x of list){
+    for(const [mk,l] of Object.entries(data.months)){ const i = l.findIndex(y=>y.id===x.id); if(i>=0){ data.months[mk] = l.filter(y=>y.id!==x.id); touched.add(mk); } }
+    const mk = x.d.slice(0,7); data.months[mk] = [...(data.months[mk]||[]), x]; touched.add(mk);
+  }
+  touched.forEach(mk=>persist("m-"+mk));
+}
+function removeTx(id){
+  for(const [mk,l] of Object.entries(data.months)) if(l.some(y=>y.id===id)){ data.months[mk]=l.filter(y=>y.id!==id); persist("m-"+mk); }
+}
+// Remember what a bank name is, and file the unanswered payments that carry it
+function learn(desc, t, cat){
+  const k = C.nameKey(desc), income = t==="income";
+  if(!k || !cat || (!income&&t!=="expense"&&t!=="send")) return false;
+  if(!income) putTx(allTx().filter(x=>C.needsType(x,data.settings.rules)&&C.nameKey(x.desc)===k).map(x=>({...x,cat,ok:true})));
+  data.settings.rules = {...data.settings.rules, [income?"in:"+k:k]:cat}; return true;
+}
+function answer(group, cat){
+  if(!ready) return;
+  const rules = data.settings.rules;
+  lastAnswer = {key:group.key, had:Object.prototype.hasOwnProperty.call(rules,group.key), rule:rules[group.key], items:group.items.map(x=>({...x})), name:group.name, cat};
+  putTx(group.items.map(x=>({...x,cat,ok:true})));
+  if(group.key){ data.settings.rules = {...data.settings.rules,[group.key]:cat}; persist("settings"); }
+  render(); window.scrollTo(0,0);
+}
+function undoAnswer(){
+  const u = lastAnswer; if(!u||!ready) return;
+  const still = new Set(allTx().map(x=>x.id));
+  putTx(u.items.filter(x=>still.has(x.id)));
+  if(u.key){ const r = {...data.settings.rules}; if(u.had) r[u.key]=u.rule; else delete r[u.key]; data.settings.rules = r; persist("settings"); }
+  skipped.delete(u.key||"#"+u.items[0].id); lastAnswer = null; render();
+}
+
+function go(v){ wxFound=null; wxPlaceError=""; view=v; notice=""; confirming=""; billForm=null; billsAll=false; seenKeys.clear(); render(); window.scrollTo(0,0); }
+
+/* ---------- shared pieces ---------- */
+function banners(){
+  const out = [];
+  if(demo) out.push(h("div",{class:"banner"},h("span",null,"You are looking at made-up example data. Nothing here is saved."),h("button",{onclick:leaveDemo},"Leave example")));
+  if(ready && !demo && !["home","weather","settings","import","add"].includes(view) && !data.settings.start && !allTx().length) out.push(h("div",{class:"banner"},h("span",null,"Moving from your old app? Restore your backup file in Settings."),h("button",{onclick:()=>{startDraft=null;go("settings");}},"Open Settings")));
+  if(mode==="memory") out.push(h("div",{class:"banner bad"},"This browser cannot save data. Anything you add is lost when you close the page."));
+  if(notice) out.push(h("div",{class:"banner"},notice));
+  $("banners").replaceChildren(...out);
+}
+
+function field(label, id, control, cls){ control.id = id; return h("div",{class:cls||""},h("label",{for:id},label),control); }
+const options = list => list.map(v=>Array.isArray(v)?h("option",{value:v[0]},v[1]):h("option",{value:v},v));
+const card = (title, ...kids) => h("section",{class:"card"}, title?h("h2",null,title):null, ...kids);
+
+const editTx = x => { draft={...newDraft(x.t),id:x.id,amount:(x.a/100).toFixed(2).replace(".",","),d:x.d,desc:x.desc,cat:x.cat,catTouched:true,m:x.m,sav:x.sav}; go("add"); };
+
+/* ---------- sort: ask what a payment was ---------- */
+function sortView(){
+  const all = C.pending(allTx(), data.settings.rules);
+  const queue = all.filter(g=>!skipped.has(g.id));
+  const undo = lastAnswer ? h("p",{class:"small muted"},"Last answer: "+lastAnswer.name+" is "+lastAnswer.cat+". ",h("button",{class:"link",onclick:undoAnswer},"Undo")) : null;
+  if(!queue.length) return card(all.length?"Skipped for now":"All sorted",
+    h("p",{class:"muted"},all.length ? all.length+(all.length===1?" name is":" names are")+" still waiting for a type." : "There is nothing to ask. New bank names will show up here after an import."),
+    undo,
+    h("div",{class:"actions"},
+      all.length?h("button",{class:"primary",onclick:()=>{skipped.clear();render();}},"Ask me again"):h("button",{class:"primary",onclick:()=>go("import")},"Import from my bank"),
+      h("button",{onclick:()=>go("overview")},"Go to Overview")));
+  const g = queue[0], guess = g.items[0].cat, latest = g.items[0];
+  return card("What was this?",
+    h("p",{class:"muted small"},queue.length+(queue.length===1?" question left":" questions left")),
+    h("p",{class:"subject"},g.name),
+    h("p",null,g.items.length===1 ? fmt(g.total)+" on "+dayName(latest.d) : g.items.length+" payments, "+fmt(g.total)+" in total. Latest: "+fmt(latest.a)+" on "+dayName(latest.d)),
+    h("p",{class:"muted small"},g.key?"Choose a type. I will remember it for this name and not ask again.":"This payment has no shop name, so the answer applies to it only."),
+    h("div",{class:"types",role:"group","aria-label":"Type of expense"},C.OUT_CATS.map(c=>h("button",{class:c===guess&&c!=="Other"?"guess":null,onclick:()=>answer(g,c)},c,c===guess&&c!=="Other"?h("small",null,"suggested"):null))),
+    h("div",{class:"actions"},h("button",{onclick:()=>{skipped.add(g.id);render();}},"Skip for now"),h("button",{onclick:()=>editTx(latest)},"Edit this payment")),
+    undo);
+}
+
+/* ---------- front page ---------- */
+const NAME = "Sacha";
+const greeting = d => { const hour = d.getHours(); return hour>=5&&hour<12 ? "Good morning" : hour>=12&&hour<18 ? "Good afternoon" : "Good evening"; };
+const dateLine = d => d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
+function tickGreeting(){
+  if(view!=="home" || !$("hello")) return;
+  const now = new Date(); $("hello").textContent = greeting(now)+","; $("today").textContent = dateLine(now);
+}
+setInterval(tickGreeting,30000);
+document.addEventListener("visibilitychange",tickGreeting);
+const rubric = (id,title,open,...kids) => h("button",{type:"button",class:"card rubric",id,onclick:()=>go(open)},h("h2",null,h("span",null,title),h("small",null,"Open ›")),...kids);
+function bankRubric(){
+  if(!ready) return rubric("rub-bank","Bank","overview",h("p",{class:"muted"},"Loading your data…"));
+  const tx = allTx(), now = today(), b = C.balances(tx, data.settings.start, now);
+  const spent = C.stats(tx.filter(x=>x.d.slice(0,7)===now.slice(0,7) && x.d<=now)).spent;
+  const next = C.nextBills(tx, data.settings, now)[0], waiting = C.pending(tx, data.settings.rules).length;
+  const fig = (label,value) => h("div",{class:"fig"},h("span",null,label),h("b",{class:"num","data-cents":value},fmt(value)));
+  return rubric("rub-bank","Bank","overview",
+    b ? h("div",{class:"duo"},fig("Account balance",b.account),fig("Cash balance",b.cash))
+      : h("p",null,"Open this and enter your balances to see your account and cash here."),
+    h("p",{class:"muted"},tx.length ? "Spent in "+monthName(now.slice(0,7),{month:"long"})+": "+fmt(spent)+"." : "No transactions yet."),
+    next ? h("p",{class:"muted"},"Next bill: "+next.name+", "+fmt(next.a)+". "+whenText(next.days)+".") : null,
+    waiting ? h("p",{class:"flag"},waiting===1?"1 payment name needs a type.":waiting+" payment names need a type.") : null);
+}
+function home(){
+  const now = new Date();
+  return h("div",null,
+    h("div",{class:"hero"},
+      h("p",{class:"date",id:"today"},dateLine(now)),
+      h("p",{class:"hello"},h("em",{id:"hello",style:"font-style:normal"},greeting(now)+","),h("span",null,NAME)),
+      h("p",{class:"cue","aria-hidden":"true"},"▼ Scroll")),
+    h("div",{class:"rubrics"},
+      weatherRubric(),
+      bankRubric()));
+}
+/* ---------- weather: place, fetching and refreshing ---------- */
+const WX_KEY = "my-agent-weather", HOUR = 60*60000;
+const noWeather = place => ({place, data:null, at:0, services:null});
+function loadWeather(){
+  try{
+    const w = JSON.parse(localStorage.getItem(WX_KEY)||"null"), p = w&&w.place;
+    if(p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && typeof p.name==="string")
+      return {place:p, data:Weather.valid(w.data)?w.data:null, at:Weather.valid(w.data)?Number(w.at)||0:0, services:Array.isArray(w.services)?w.services:null};
+  }catch(e){}
+  return noWeather(null);
+}
+let wx = loadWeather(), wxRun = 0, wxBusy = false, wxAsking = false, wxSearching = false, wxError = "", wxPlaceError = "", wxNote = "", wxFound = null, wxQuery = "", wxTried = 0, wxHour = new Date().getHours();
+const saveWeather = () => { try{ localStorage.setItem(WX_KEY, JSON.stringify(wx)); }catch(e){} };
+
+async function getJSON(url){
+  const stop = new AbortController(), timer = setTimeout(()=>stop.abort(),12000);
+  try{ const r = await fetch(url,{signal:stop.signal}); if(!r.ok) throw new Error("http "+r.status); return await r.json(); }
+  finally{ clearTimeout(timer); }
+}
+const askPosition = () => new Promise((ok,no)=>{
+  if(!navigator.geolocation) return no({code:0});
+  const timer = setTimeout(()=>no({code:3}),30000);
+  navigator.geolocation.getCurrentPosition(p=>{ clearTimeout(timer); ok({lat:p.coords.latitude, lon:p.coords.longitude}); }, e=>{ clearTimeout(timer); no(e); }, {enableHighAccuracy:false, timeout:15000, maximumAge:0});
+});
+async function townName(p){
+  try{ const r = await getJSON(Weather.townURL(p)); if(r&&r[0]&&typeof r[0].nom==="string") return r[0].nom.slice(0,60); }catch(e){}
+  return "Your position";
+}
+const askServices = (place, date) => Promise.all(Weather.SERVICES.map(async s => {
+  for(const id of s.ids){
+    try{ const j = await getJSON(Weather.modelURL(place,id)); if(j&&j.daily&&j.daily.time&&j.daily.time.some(d=>Weather.dayAt(j.daily,d))) return {name:s.name, where:s.where, daily:j.daily}; }catch(e){}
+  }
+  return {name:s.name, where:s.where, daily:null};
+}));
+
+// Fetch when the forecast is older than maxMinutes. A position place asks the phone where it is first.
+async function refreshWeather(maxMinutes, havePosition){
+  if(!wx.place || wxBusy || (wx.data && wx.services && Date.now()-wx.at < maxMinutes*60000)) return;
+  const run = ++wxRun; wxBusy = true; wxTried = Date.now(); wxError = ""; weatherChanged();
+  let place = wx.place;
+  try{
+    if(place.mode==="gps" && !havePosition){
+      try{
+        const p = await askPosition();
+        const moved = Math.abs(p.lat-place.lat)>.01 || Math.abs(p.lon-place.lon)>.015;
+        place = {...p, mode:"gps", name: moved||place.name==="Your position" ? await townName(p) : place.name}; wxNote = "";
+      }catch(e){ wxNote = "Your position could not be read, so this is for your last known place."; }
+    }
+    const data = await getJSON(Weather.mainURL(place));
+    if(!Weather.valid(data)) throw new Error("shape");
+    if(run!==wxRun) return;
+    wx = {place, data, at:Date.now(), services:null}; saveWeather(); weatherChanged();
+    const services = await askServices(place);
+    if(run!==wxRun) return;
+    wx.services = services; saveWeather();
+  }catch(e){
+    if(run===wxRun) wxError = "Could not update the weather. Check your connection, then try again.";
+  }finally{
+    if(run===wxRun){ wxBusy = false; weatherChanged(); }
+  }
+}
+function setPlace(place){
+  wxRun++; wxBusy = false; wx = noWeather(place); wxFound = null; wxQuery = ""; wxError = ""; wxPlaceError = ""; wxNote = ""; saveWeather();
+  refreshWeather(0, true);
+}
+async function usePosition(){
+  if(wxAsking) return;
+  wxAsking = true; wxPlaceError = ""; weatherChanged();
+  try{
+    const p = await askPosition(), name = await townName(p);
+    wxAsking = false; setPlace({...p, name, mode:"gps"});
+  }catch(e){
+    wxAsking = false;
+    wxPlaceError = e&&e.code===1 ? "Position is blocked for this page. Allow it in your iPhone settings, or type your town below." : "Your position could not be found. Try again, or type your town below.";
+    weatherChanged();
+  }
+}
+async function searchTown(text){
+  const q = text.trim();
+  if(wxSearching) return;
+  if(q.length<2){ wxPlaceError = "Type a town name or a postcode."; return weatherChanged(); }
+  wxSearching = true; wxPlaceError = ""; wxFound = null; weatherChanged();
+  try{
+    const code = /^\d{5}$/.test(q);
+    let list = [];
+    if(code){
+      try{ list = Weather.communes(await getJSON(Weather.postcodeURL(q))); }catch(e){}
+      if(!list.length) list = Weather.places(await getJSON(Weather.searchURL(q,true)));
+    }
+    if(!list.length) list = Weather.places(await getJSON(Weather.searchURL(q,false)));
+    wxFound = list.slice(0,6); if(!list.length) wxPlaceError = "No town found for “"+q+"”.";
+  }catch(e){ wxPlaceError = "The search did not work. Check your connection."; }
+  wxSearching = false; weatherChanged();
+}
+
+/* ---------- weather: what is shown ---------- */
+const clockText = ms => new Date(ms).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
+function updatedText(){
+  const then = new Date(wx.at), age = Date.now()-wx.at, yesterday = new Date(Date.now()-864e5);
+  const day = then.toDateString()===new Date().toDateString() ? "" : then.toDateString()===yesterday.toDateString() ? "yesterday at " : then.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" at ";
+  return (wxBusy?"Updating… Last update ":"Updated ")+day+clockText(wx.at)+(age>1.5*HOUR&&!wxBusy?" (old forecast)":"");
+}
+const rainWords = d => d.chance!==null ? "rain "+Math.round(d.chance)+"%" : d.rain!==null ? "rain "+d.rain.toFixed(1)+" mm" : "";
+const dayWords = d => Weather.describe(d.code)+", "+Weather.deg(d.min)+" to "+Weather.deg(d.max)+(rainWords(d)?", "+rainWords(d):"");
+const bigNow = (v, ...under) => h("div",{class:"wx-now"},h("b",{class:"num"},Weather.deg(v.now.temp)),h("span",null,Weather.describe(v.now.code),h("small",null,...under)));
+function weatherRubric(){
+  const v = wx.data && Weather.view(wx.data, Date.now()), a = v && Weather.advice(v.window);
+  let body;
+  if(!wx.place) body = [h("p",null,"Where are you today?"), h("p",{class:"muted"},"Open this to use your position or type your town.")];
+  else if(!v) body = [h("p",null,wx.place.name), h("p",{class:"muted"},wxBusy?"Getting the forecast…":"No forecast for today yet. Open this to try again.")];
+  else body = [
+    bigNow(v, wx.place.name),
+    h("p",null,"Today: "+dayWords(v.today)+"."),
+    a ? h("p",{class:"wx-wear"},h("strong",null,v.late?"Wear tomorrow: ":"Wear: "),a.short) : null,
+    h("p",{class:"muted small"},updatedText())];
+  if(wx.place && wxError) body.push(h("p",{class:"flag"},wxError));
+  return rubric("rub-weather","Weather","weather",...body);
+}
+function placeCard(){
+  const input = h("input",{type:"text",value:wxQuery,placeholder:"Lyon or 69001",maxlength:"60",autocomplete:"off",enterkeyhint:"search",oninput:e=>wxQuery=e.target.value});
+  return h("section",{class:"card span",id:"wx-place"},h("h2",null,"Your place"),
+    wx.place ? h("p",null,"Showing "+wx.place.name+(wx.place.mode==="gps"?", from your position. It is checked again at each update.":", the town you chose.")) : h("p",null,"Use your position, or type your town or postcode."),
+    h("div",{class:"actions"},h("button",{type:"button",id:"wx-position",class:wx.place?null:"primary",disabled:wxAsking,onclick:usePosition},wxAsking?"Finding you…":"Use my position")),
+    wxPlaceError?h("p",{class:"flag",role:"alert"},wxPlaceError):null,
+    h("form",{style:"margin-top:14px",onsubmit:e=>{ e.preventDefault(); input.blur(); searchTown(wxQuery); }},
+      field("Or a town or postcode","wx-q",input),
+      h("div",{class:"actions"},h("button",{type:"submit",disabled:wxSearching},wxSearching?"Searching…":"Search"))),
+    wxFound&&wxFound.length ? h("div",{style:"margin-top:12px"},h("p",{class:"muted small"},"Tap your town:"),wxFound.map(r=>h("button",{type:"button",class:"row found",onclick:()=>{ setPlace({lat:r.lat,lon:r.lon,name:r.name,mode:"typed"}); window.scrollTo(0,0); }},h("span",null,r.name,h("small",null,r.detail))))) : null,
+    h("p",{class:"muted small"},"Your position is rounded and sent only to the weather and town-name services. It is saved on this phone."));
+}
+function servicesCard(v){
+  const rows = (wx.services||[]).map(s=>({s, d:s.daily?Weather.dayAt(s.daily,v.day):null}));
+  const highs = rows.filter(r=>r.d).map(r=>Math.round(r.d.max));
+  const spread = highs.length>1 ? Math.max(...highs)-Math.min(...highs) : null;
+  return card((v.late?"Tomorrow":"Today")+" by weather service",
+    !wx.services ? h("p",{class:"muted"},wxBusy?"Asking the weather services…":"Not loaded yet. Tap Update now.") : [
+      spread===null?null:h("p",{class:"muted small"},spread<=1?"They agree on the high, within 1°.":"They differ: highs from "+Math.min(...highs)+"° to "+Math.max(...highs)+"°."),
+      rows.map(r=>h("div",{class:"row service"},
+        h("span",null,r.s.name,h("small",null,r.s.where),h("small",null,r.d?Weather.describe(r.d.code)+(r.d.rain!==null?" · "+r.d.rain.toFixed(1)+" mm of rain":""):"No answer this time")),
+        h("span",{class:"num"},r.d?Weather.deg(r.d.min)+" to "+Weather.deg(r.d.max):"–")))]);
+}
+function weatherView(){
+  const v = wx.data && Weather.view(wx.data, Date.now()), a = v && Weather.advice(v.window);
+  const update = h("div",{class:"actions"},h("button",{type:"button",class:"primary",id:"wx-update",disabled:wxBusy,onclick:()=>refreshWeather(0)},wxBusy?"Updating…":"Update now"));
+  const alerts = [wxError?h("p",{class:"flag",role:"alert"},wxError):null, wxNote?h("p",{class:"flag"},wxNote):null];
+  const credit = h("p",{class:"muted small span"},"Weather data by ",h("a",{href:"https://open-meteo.com/",target:"_blank",rel:"noopener"},"Open-Meteo.com"),", ",h("a",{href:"https://creativecommons.org/licenses/by/4.0/",target:"_blank",rel:"noopener"},"CC BY 4.0"),". Forecasts come from each service’s weather model. Clothing advice is worked out by this app.");
+  if(!wx.place) return h("div",{class:"grid two"},placeCard(),credit);
+  if(!v) return h("div",{class:"grid two"},h("section",{class:"card span"},h("h2",null,wx.place.name),h("p",null,wxBusy?"Getting the forecast…":"There is no forecast for today yet."),alerts,update),placeCard(),credit);
+  const now = h("section",{class:"card",id:"wx-current"},h("h2",null,"Now"),
+    bigNow(v, wx.place.name),
+    h("p",null,"Feels like "+Weather.deg(v.now.feels)+(v.now.wind!==null?" · wind "+Math.round(v.now.wind)+" km/h":"")),
+    h("p",null,"Today: "+dayWords(v.today)+"."),
+    h("p",{class:"muted small"},updatedText()+(v.live?"":". The figures above are the forecast for this hour.")),
+    alerts, update);
+  const wear = card(v.late?"What to wear tomorrow":"What to wear",
+    a ? a.items.map(i=>h("div",{class:"insight"},h("strong",null,i.wear),h("p",null,i.why))) : h("p",{class:"muted"},"Not enough data for advice."));
+  const steps = v.hours.filter((x,i)=>i%2===0);
+  const hourly = card(v.late?"Tomorrow, hour by hour":"Rest of the day",
+    steps.map(x=>h("div",{class:"row hour"},h("span",null,x.t.slice(11),h("small",null,Weather.describe(x.code)+(x.chance!==null?" · rain "+Math.round(x.chance)+"%":""))),h("span",{class:"num"},Weather.deg(x.temp)))));
+  return h("div",{class:"grid two"},now,wear,hourly,servicesCard(v),
+    v.tomorrow&&!v.late?h("section",{class:"card span"},h("h2",null,"Tomorrow"),h("p",null,dayWords(v.tomorrow)+".")):null,
+    placeCard(),credit);
+}
+// Redraw only what shows the weather
+function weatherChanged(){
+  if(view==="weather") softRender();
+  else if(view==="home" && $("rub-weather")) $("rub-weather").replaceChildren(...weatherRubric().childNodes);
+}
+setInterval(()=>{
+  if(document.visibilityState!=="visible") return;
+  const hour = new Date().getHours();
+  if(hour!==wxHour){ wxHour = hour; weatherChanged(); }
+  if(Date.now()-wxTried >= 5*60000) refreshWeather(60);
+},60000);
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"){ weatherChanged(); refreshWeather(15); } });
+
+/* ---------- next bills ---------- */
+let billForm = null, billsAll = false;
+const whenText = n => n<-1 ? "Was due "+(-n)+" days ago" : n===-1 ? "Was due yesterday" : n===0 ? "Due today" : n===1 ? "Due tomorrow" : "In "+n+" days";
+function saveSettings(change){ data.settings = {...data.settings, ...change}; persist("settings"); billForm = null; confirming = ""; render(); }
+function billEditor(){
+  const f = billForm;
+  const input = (label,id,key,props,cls) => field(label,id,h("input",{...props,value:f[key],autocomplete:"off",oninput:e=>f[key]=e.target.value}),cls);
+  return h("section",{class:"card span",id:"bills"},h("h2",null,f.id||f.key?"Edit bill":"Add a bill"),
+    h("form",{onsubmit:e=>{
+      e.preventDefault();
+      const name = f.name.trim(), a = C.toCents(f.amount), day = Number(f.day);
+      f.error = !name ? "Give the bill a name." : !a ? "Enter an amount above zero, for example 12,50." : !(Number.isInteger(day)&&day>=1&&day<=31) ? "Enter a day from 1 to 31." : !ready ? "Your data is still loading." : "";
+      if(f.error) return render();
+      const bill = {id:f.id||uid(), name:name.slice(0,80), a, day, key:f.key||""};
+      saveSettings({bills:[...data.settings.bills.filter(b=>b.id!==bill.id), bill]});
+    }},
+      h("div",{class:"fields"},
+        input("Name","bill-name","name",{maxlength:"80",placeholder:"Rent"},"full"),
+        input("Amount in euros","bill-amount","amount",{inputmode:"decimal",placeholder:"0,00"}),
+        input("Day of the month","bill-day","day",{inputmode:"numeric",placeholder:"1 to 31"})),
+      f.error?h("p",{class:"flag",role:"alert"},f.error):null,
+      h("div",{class:"actions"},
+        h("button",{class:"primary",type:"submit"},"Save bill"),
+        h("button",{type:"button",onclick:()=>{billForm=null;confirming="";render();}},"Cancel"),
+        f.id?h("button",{type:"button",class:"danger",onclick:()=>{ if(!ready) return; if(confirming!==f.id){confirming=f.id;return render();} saveSettings({bills:data.settings.bills.filter(b=>b.id!==f.id)}); }},confirming===f.id?"Tap again to remove":"Remove bill")
+          : f.key?h("button",{type:"button",class:"danger",onclick:()=>{ if(ready) saveSettings({hidden:[...data.settings.hidden,f.key]}); }},"This is not a bill"):null)));
+}
+function billsCard(){
+  if(billForm) return billEditor();
+  const all = C.nextBills(allTx(), data.settings, today()), shown = billsAll ? all : all.slice(0,5);
+  const total = all.filter(b=>b.days<=30).reduce((p,b)=>p+b.a,0);
+  const hidden = data.settings.hidden.length;
+  return h("section",{class:"card span",id:"bills"},h("h2",null,"Next bills"),
+    all.length ? [
+      h("p",{class:"muted small"},h("strong",{class:"num billtotal"},fmt(total))," expected in the next 30 days"),
+      shown.map(b=>h("button",{class:"row bill",onclick:()=>{billForm={id:b.id,key:b.key,name:b.name,amount:(b.a/100).toFixed(2).replace(".",","),day:String(b.day),error:""};confirming="";render();}},
+        h("span",null,b.name,h("small",null,h("span",{class:b.days<=3?"soon":null},whenText(b.days))," · "+dayName(b.date)+" · "+(b.typed?"added by you":"repeats monthly"))),
+        h("span",{class:"num"},fmt(b.a)))),
+      all.length>5?h("button",{class:"link",onclick:()=>{billsAll=!billsAll;render();}},billsAll?"Show fewer":"Show all "+all.length+" bills"):null,
+      h("p",{class:"muted small"},"Dates and amounts are estimates. Tap a bill to change it.")
+    ] : h("p",{class:"muted"},"A payment that repeats shows up here by itself after 2 or 3 months of data. You can also add a bill now."),
+    h("div",{class:"actions"},
+      h("button",{onclick:()=>{billForm={id:null,key:"",name:"",amount:"",day:"",error:""};render();}},"Add a bill"),
+      hidden?h("button",{class:"link",onclick:()=>{ if(ready) saveSettings({hidden:[]}); }},"Show "+hidden+" hidden "+(hidden===1?"payment":"payments")+" again"):null));
+}
+
+/* ---------- overview ---------- */
+function overview(){
+  const tx = allTx(), cur = tx.filter(x=>x.d.slice(0,7)===month), s = C.stats(cur);
+  if(!tx.length && !data.settings.start) return h("div",{class:"grid"}, card("Start here",
+    h("ol",null,
+      h("li",null,"Enter what you have today, so the app can follow your balances."),
+      h("li",null,"Add an expense, withdrawal, transfer or income."),
+      h("li",null,"Bring in bank alerts or a statement from Caisse d'Epargne.")),
+    h("div",{class:"actions"},
+      h("button",{class:"primary",onclick:()=>go("settings")},"Enter balances"),
+      h("button",{onclick:()=>go("add")},"Add a transaction"),
+      h("button",{onclick:()=>go("import")},"Import from my bank"),
+      demo?null:h("button",{onclick:enterDemo},"See it with example data"))), billsCard());
+
+  const fig = (label,value,color) => h("div",{class:"fig"},h("i",{style:"background:"+color+";color:"+color}),h("span",null,label),h("b",{class:"num","data-cents":value},fmt(value)));
+  const b = C.balances(tx, data.settings.start, today());
+  const summary = h("section",{class:"card span"},
+    h("div",{class:"figures"}, fig("Money in",s.income,"var(--in)"), fig("Spent",s.spent,"var(--out)"), fig("Income left over",s.left,"var(--line)"), fig("Moved to savings",s.saved,"var(--save)")),
+    b ? h("div",{class:"balances"},
+        [["Bank account now",b.account],["Cash now",b.cash],["Savings now",b.savings]].map(([l,v])=>h("div",null,h("span",{class:"muted small"},l+" "),h("strong",{class:"num"},fmt(v)))),
+        h("div",{class:"muted small"},"Calculated from your "+dayName(data.settings.start.date)+" starting balances."))
+      : h("div",{class:"balances"},h("button",{class:"link",onclick:()=>go("settings")},"Enter starting balances to see what you have now")));
+
+  const cats = Object.entries(s.cats).sort((a,b)=>b[1]-a[1]), max = cats.length?cats[0][1]:1;
+  const where = card("Where the money went", cats.length ? h("div",{class:"bars"}, cats.map(([c,v])=>
+      h("button",{class:"bar",onclick:()=>{filter={q:"",t:"",cat:c};go("list");},"aria-label":c+" "+fmt(v)+". Show these payments"},
+        h("span",{class:"top"},h("span",null,c,data.settings.budgets[c]?h("span",{class:"muted small"}," limit "+whole(data.settings.budgets[c])):null),h("span",{class:"num"},fmt(v)+"  ",h("span",{class:"muted small"},Math.round(v/s.spent*100)+"%"))),
+        h("div",{class:"track"},h("div",{style:"width:"+(v/max*100)+"%"})))))
+    : h("p",{class:"muted"},"No spending recorded in "+monthName(month)+"."));
+
+  const months = [-5,-4,-3,-2,-1,0].map(i=>C.addMonths(month,i));
+  const series = months.map(m=>({m, ...C.stats(tx.filter(x=>x.d.slice(0,7)===m))}));
+  const trend = card("Last 6 months",
+    h("div",{class:"legend"},h("span",null,h("i",{style:"background:var(--in)"}),"Money in"),h("span",null,h("i",{style:"background:var(--out)"}),"Spent")),
+    ...chart(series,[["income","Money in","var(--in)"],["spent","Spent","var(--out)"]]),
+    h("button",{class:"link","aria-expanded":String(showTable),onclick:()=>{showTable=!showTable;render();}},showTable?"Hide table":"Show as table"),
+    showTable?h("div",{class:"scroll"},h("table",null,h("tr",null,["Month","In","Spent","Left","To savings"].map(t=>h("th",null,t))),
+      series.map(r=>h("tr",null,h("td",null,monthName(r.m,{month:"short",year:"2-digit"})),[r.income,r.spent,r.left,r.saved].map(v=>h("td",{class:"num"},fmt(v))))))):null);
+
+  const names = C.SAVINGS.filter(n=>(b&&b.sav[n]) || tx.some(x=>(x.t==="save"||x.t==="unsave")&&x.sav===n));
+  const savings = card("Where you save",
+    names.length ? [
+      h("div",null,names.map(n=>{
+        const moved = C.stats(cur.filter(x=>x.sav===n&&(x.t==="save"||x.t==="unsave"))).saved;
+        return h("div",{class:"row"},h("span",null,n,h("small",null,(moved<0?"":"+")+fmt(moved)+" in "+monthName(month))),h("strong",{class:"num"},b?fmt(b.sav[n]||0):""));
+      })),
+      h("p",{class:"muted small"},"Net amount moved to savings each month"),
+      ...chart(series,[["saved","To savings","var(--save)"]])
+    ] : h("p",{class:"muted"},"Add a “To savings” transfer or enter your savings balances to see them here."));
+
+  const list = C.insights(tx, data.settings, month, today(), fmt);
+  const insight = h("section",{class:"card span"},h("h2",null,"Insights for "+monthName(month)),
+    list.length ? list.map(i=>h("div",{class:"insight "+i.tone},h("h3",null,i.title),h("p",null,i.text)))
+                : h("p",{class:"muted"},"Insights appear once this month has transactions."));
+  const waitingNames = C.pending(tx, data.settings.rules).length;
+  const latest = C.recent(tx, today(), 6);
+  const recentCard = h("section",{class:"card span"},h("h2",null,"Recent expenses"),
+    waitingNames?h("div",{class:"banner"},h("span",null,waitingNames===1?"1 payment name needs a type.":waitingNames+" payment names need a type."),h("button",{class:"primary",onclick:()=>{skipped.clear();go("sort");}},"Answer now")):null,
+    latest.length ? latest.map(x=>h("button",{class:"row",onclick:()=>editTx(x)},
+        h("span",null,x.desc,h("small",null,dayName(x.d)+" · "+(C.needsType(x,data.settings.rules)?"Type not set yet":x.cat||"Other")+(x.m==="cash"?" · Cash":""))),
+        h("span",{class:"num"},"−"+fmt(x.a))))
+      : h("p",{class:"muted"},"No expenses yet."),
+    latest.length?h("button",{class:"link",onclick:()=>{filter={q:"",t:"",cat:""};month=latest[0].d.slice(0,7);go("list");}},"See all in History"):null);
+  return h("div",{class:"grid two"}, recentCard, billsCard(), summary, where, trend, h("div",{class:"span"},savings), insight);
+}
+
+function chart(series, keys){
+  const W=360,H=170,L=46,R=4,T=8,B=22, vals = series.flatMap(r=>keys.map(k=>r[k[0]]));
+  const rawMax = Math.max(0,...vals), rawMin = Math.min(0,...vals), span = rawMax-rawMin||10000;
+  const pow = Math.pow(10,Math.floor(Math.log10(span/3))), step = [1,2,2.5,5,10].map(f=>f*pow).find(v=>v>=span/3);
+  const max = Math.max(step,Math.ceil(rawMax/step)*step), min = Math.floor(rawMin/step)*step;
+  const y = v => T+(max-v)/(max-min)*(H-T-B), slot=(W-L-R)/series.length, bw = Math.min(keys.length>1?15:26, (slot-6)/keys.length-1);
+  const readout = h("div",{class:"readout muted",role:"status"},"Tap a month for the figures.");
+  const g = [];
+  for(let v=min; v<=max+1; v+=step) g.push(h("line",{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:"var(--line)","stroke-width":v===0?1.5:.7}), h("text",{x:L-6,y:y(v)+4,"text-anchor":"end"},whole(v)));
+  series.forEach((r,i)=>{
+    const x0 = L+slot*i+(slot-keys.length*bw-(keys.length-1)*2)/2;
+    keys.forEach((k,j)=>{
+      const v = r[k[0]]; if(!v) return;
+      const x=x0+j*(bw+2), z=y(0), e=y(v), len=Math.abs(z-e), rr=Math.min(4,len), dir=v>0?1:-1;
+      g.push(h("path",{fill:k[2],d:`M${x} ${z}V${e+dir*rr}Q${x} ${e} ${x+rr} ${e}H${x+bw-rr}Q${x+bw} ${e} ${x+bw} ${e+dir*rr}V${z}Z`}));
+    });
+    if(series.length<=8 || (series.length-1-i)%2===0) g.push(h("text",{x:L+slot*i+slot/2,y:H-6,"text-anchor":"middle"},monthName(r.m,{month:"short"})));
+    const text = monthName(r.m)+": "+keys.map(k=>k[1]+" "+fmt(r[k[0]])).join(", ");
+    const show = () => { readout.textContent = text; };
+    g.push(h("rect",{class:"hit",x:L+slot*i,y:T,width:slot,height:H-T-B,tabindex:"0","aria-label":text,onclick:show,onmouseenter:show,onfocus:show}));
+  });
+  return [h("svg",{viewBox:`0 0 ${W} ${H}`,style:"max-width:620px",role:"group","aria-label":"Bar chart by month"},g), readout];
+}
+
+/* ---------- graphs ---------- */
+const SLICE = ["var(--c1)","var(--c2)","var(--c3)","var(--c4)"];
+const legend = items => h("div",{class:"legend"},items.map(([name,color,dash])=>h("span",null,h("i",{class:dash?"dashed":null,style:dash?"color:"+color:"background:"+color}),name)));
+const table = (head, rows) => h("details",null,h("summary",{class:"small muted"},"Show as table"),h("div",{class:"scroll"},h("table",null,h("tr",null,head.map(t=>h("th",null,t))),rows.map(r=>h("tr",null,r.map((v,i)=>h("td",{class:i?"num":null},v)))))));
+
+// Line chart. series: [{name,color,dash,values}], null values are gaps.
+function lineChart(labels, series, titles, ticks, label){
+  const W=360,H=180,L=52,R=10,T=10,B=22, n=labels.length;
+  const vals = series.flatMap(s=>s.values.filter(v=>v!=null));
+  const rawMax = Math.max(0,...vals), rawMin = Math.min(0,...vals), span = rawMax-rawMin||10000;
+  const pow = Math.pow(10,Math.floor(Math.log10(span/3))), step = [1,2,2.5,5,10].map(f=>f*pow).find(v=>v>=span/3);
+  const max = Math.max(step,Math.ceil(rawMax/step)*step), min = Math.floor(rawMin/step)*step;
+  const x = i => n>1 ? L+i*(W-L-R)/(n-1) : (L+W-R)/2, y = v => T+(max-v)/(max-min)*(H-T-B);
+  const g = [];
+  for(let v=min; v<=max+1; v+=step) g.push(h("line",{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:"var(--line)","stroke-width":v===0?1.5:.7}), h("text",{x:L-6,y:y(v)+4,"text-anchor":"end"},whole(v)));
+  for(const i of ticks) g.push(h("text",{x:x(i),y:H-6,"text-anchor":i===n-1&&n>1?"end":"middle"},labels[i]));
+  const cross = h("line",{y1:T,y2:H-B,stroke:"var(--accent)","stroke-width":1,visibility:"hidden"});
+  g.push(cross);
+  for(const s of series){
+    let d = "", pen = false;
+    s.values.forEach((v,i)=>{ if(v==null){ pen=false; return; } d += (pen?"L":"M")+x(i)+" "+y(v); pen = true; });
+    if(d) g.push(h("path",{class:"trace",d,fill:"none",stroke:s.color,"stroke-width":2,"stroke-linejoin":"round","stroke-linecap":"round","stroke-dasharray":s.dash?"5 4":null}));
+    const known = s.values.map((v,i)=>v==null?-1:i).filter(i=>i>=0);
+    const dots = !s.dash && n<=12 ? known : known.slice(-1);
+    for(const i of dots) g.push(h("circle",{cx:x(i),cy:y(s.values[i]),r:4,fill:s.color,stroke:"var(--surface)","stroke-width":2}));
+  }
+  const readout = h("div",{class:"readout muted",role:"status"},"Touch the graph for the figures.");
+  let at = n-1;
+  const show = i => {
+    at = Math.max(0,Math.min(n-1,i));
+    cross.setAttribute("x1",x(at)); cross.setAttribute("x2",x(at)); cross.setAttribute("visibility","visible");
+    const parts = series.filter(s=>s.values[at]!=null).map(s=>s.name+" "+fmt(s.values[at]));
+    readout.textContent = titles[at]+": "+(parts.length?parts.join(", "):"no figures");
+  };
+  const point = e => { const box = e.currentTarget.ownerSVGElement.getBoundingClientRect(); const px = (e.clientX-box.left)/box.width*W; show(Math.round((px-L)/(W-L-R)*(n-1))); };
+  g.push(h("rect",{class:"scrub",x:L-6,y:0,width:W-L-R+12,height:H-B,tabindex:"0","aria-label":label+". Use the left and right arrow keys to read values.",
+    onpointermove:point,onpointerdown:point,onfocus:()=>show(at),
+    onkeydown:e=>{ if(e.key==="ArrowLeft"||e.key==="ArrowRight"){ e.preventDefault(); show(at+(e.key==="ArrowLeft"?-1:1)); } }}));
+  return [h("svg",{viewBox:`0 0 ${W} ${H}`,style:"max-width:620px",role:"group","aria-label":label},g), readout];
+}
+
+function donut(slices, total){
+  const cx=100, cy=100, r=74, wide=26;
+  const color = s => s.slot<0 ? "var(--rest)" : SLICE[s.slot];
+  const readout = h("div",{class:"readout muted",role:"status"},"Tap a slice for the figure.");
+  const point = a => (cx+r*Math.sin(a))+" "+(cy-r*Math.cos(a));
+  let angle = 0;
+  const arcs = slices.map(s=>{
+    const from = angle, to = angle += s.v/total*Math.PI*2;
+    const text = s.name+": "+fmt(s.v)+", "+Math.round(s.v/total*100)+"%";
+    const show = () => { readout.textContent = text; };
+    const props = {class:"arc",fill:"none",stroke:color(s),"stroke-width":wide,tabindex:"0","aria-label":text,onclick:show,onmouseenter:show,onfocus:show};
+    if(slices.length===1) return h("circle",{...props,cx,cy,r});
+    const gap = Math.min(.014,(to-from)/4);
+    return h("path",{...props,d:`M${point(from+gap)}A${r} ${r} 0 ${to-from>Math.PI?1:0} 1 ${point(to-gap)}`});
+  });
+  return [h("svg",{viewBox:"0 0 200 200",style:"max-width:240px;margin:0 auto",role:"group","aria-label":"Share of spending by category"},arcs,
+    h("text",{class:"total",x:cx,y:cy+2,"text-anchor":"middle"},whole(total)), h("text",{x:cx,y:cy+20,"text-anchor":"middle"},"spent")), readout];
+}
+
+function graphs(){
+  const tx = allTx(), now = today();
+  if(!tx.length) return card("No graphs yet", h("p",{class:"muted"},"Graphs appear once you add or import transactions."),
+    h("div",{class:"actions"},h("button",{class:"primary",onclick:()=>go("add")},"Add a transaction"),demo?null:h("button",{onclick:enterDemo},"See it with example data")));
+  const months = Array.from({length:range},(_,i)=>C.addMonths(month,i-range+1));
+  const series = months.map(m=>({m, ...C.stats(tx.filter(x=>x.d.slice(0,7)===m))}));
+  const short = m => monthName(m,{month:"short"}), period = "Last "+range+" months to "+monthName(month);
+  const ticks = months.map((_,i)=>i).filter(i=>range<=8||(range-1-i)%2===0);
+  const chips = h("div",{class:"chips span",role:"group","aria-label":"Period",style:"margin:0"},[3,6,12].map(n=>h("button",{"aria-pressed":String(range===n),onclick:()=>{range=n;render();}},n+" months")));
+
+  const inPeriod = C.stats(tx.filter(x=>x.d.slice(0,7)>=months[0]&&x.d.slice(0,7)<=month));
+  const fixed = Object.entries(C.stats(tx).cats).sort((a,b)=>b[1]-a[1]).slice(0,4).map(e=>e[0]);
+  const slices = C.shares(inPeriod.cats, fixed);
+  const share = card("Share of spending", h("p",{class:"muted small"},period),
+    inPeriod.spent ? [donut(slices, inPeriod.spent), h("div",null,slices.map(s=>h("div",{class:"key"},h("i",{style:"background:"+(s.slot<0?"var(--rest)":SLICE[s.slot])}),h("span",null,s.name),h("span",{class:"num"},fmt(s.v)),h("span",{class:"num muted small"},Math.round(s.v/inPeriod.spent*100)+"%"))))]
+      : h("p",{class:"muted"},"No spending in this period."));
+
+  const flow = card("Money in and spent", h("p",{class:"muted small"},period),
+    legend([["Money in","var(--in)"],["Spent","var(--out)"]]),
+    ...chart(series,[["income","Money in","var(--in)"],["spent","Spent","var(--out)"]]),
+    table(["Month","In","Spent"],series.map(r=>[monthName(r.m,{month:"short",year:"2-digit"}),fmt(r.income),fmt(r.spent)])));
+
+  const before = C.addMonths(month,-1), a = C.pace(tx,month,now), b = C.pace(tx,before,now);
+  const len = Math.max(C.lastDay(month), b.length), days = Array.from({length:len},(_,i)=>i);
+  const fill = list => days.map(i=>i<list.length?list[i]:null);
+  const paceCard = card("Spending pace", h("p",{class:"muted small"},"Total spent as each month goes on"),
+    legend([[monthName(month),"var(--out)"],[monthName(before),"var(--muted)",true]]),
+    ...lineChart(days.map(i=>String(i+1)), [{name:short(before),color:"var(--muted)",dash:true,values:fill(b)},{name:short(month),color:"var(--out)",values:fill(a)}],
+      days.map(i=>"Day "+(i+1)), [0,7,14,21,len-1], "Running total of spending by day"),
+    table(["Day",short(month),short(before)],days.map(i=>[String(i+1),i<a.length?fmt(a[i]):"",i<b.length?fmt(b[i]):""])));
+
+  const hist = C.balanceHistory(tx, data.settings.start, months, now);
+  const lines = [["Bank account","account","var(--in)",false],["Savings","savings","var(--save)",false],["Cash","cash","var(--c4)",true]];
+  const balanceCard = card("Balances over time", h("p",{class:"muted small"},"At the end of each month, or today for the current one"),
+    hist.some(Boolean) ? [legend(lines.map(l=>[l[0],l[2],l[3]])),
+      ...lineChart(months.map(short), lines.map(l=>({name:l[0],color:l[2],dash:l[3],values:hist.map(v=>v?v[l[1]]:null)})), months.map(m=>monthName(m)), ticks, "Balances by month"),
+      table(["Month",...lines.map(l=>l[0])],months.map((m,i)=>[monthName(m,{month:"short",year:"2-digit"}),...lines.map(l=>hist[i]?fmt(hist[i][l[1]]):"")]))]
+    : [h("p",{class:"muted"},data.settings.start?"Your starting date is after this period.":"Enter your starting balances to draw this graph."),
+       h("div",{class:"actions"},h("button",{onclick:()=>go("settings")},data.settings.start?"Change starting balances":"Enter balances"))]);
+
+  const used = C.OUT_CATS.filter(c=>tx.some(x=>x.cat===c&&(x.t==="expense"||x.t==="send")));
+  if(!used.includes(graphCat)) graphCat = fixed[0]||"";
+  const catSeries = series.map(r=>({m:r.m, v:r.cats[graphCat]||0}));
+  const catCard = card("One category over time",
+    used.length ? [field("Category","g-cat",h("select",{value:graphCat,onchange:e=>{graphCat=e.target.value;render();}},options(used))),
+      ...chart(catSeries,[["v",graphCat,"var(--out)"]]),
+      h("p",{class:"muted small"},"Average "+fmt(Math.round(catSeries.reduce((p,r)=>p+r.v,0)/range))+" a month over "+range+" months.")]
+    : h("p",{class:"muted"},"No spending recorded yet."));
+
+  return h("div",{class:"grid two"}, chips, share, flow, paceCard, balanceCard, catCard);
+}
+
+/* ---------- add / edit ---------- */
+function add(){
+  const d = draft;
+  const out = d.t==="expense"||d.t==="send", isSav = d.t==="save"||d.t==="unsave";
+  const cats = d.t==="income"?C.IN_CATS:C.OUT_CATS;
+  const auto = () => C.categorize(d.desc, d.t, data.settings.rules);
+  if(!d.catTouched || !cats.includes(d.cat)) d.cat = (out||d.t==="income") ? auto() : "";
+  const catSel = (out||d.t==="income") ? h("select",{value:d.cat,onchange:e=>{d.cat=e.target.value;d.catTouched=true;}},options(cats)) : null;
+  const descLabel = {expense:"Shop or description",income:"From",withdraw:"Note (optional)",send:"To whom",save:"Note (optional)",unsave:"Note (optional)"}[d.t];
+  const help = {withdraw:"Moves money from your account to your cash. It counts as spending only when you add what you buy with it.",save:"Moves money from your account to savings. It is not counted as spending.",unsave:"Moves money from savings back to your account.",send:"Counts as money out. For a transfer to your own savings, choose To savings."}[d.t];
+  const form = h("form",{onsubmit:e=>{
+    e.preventDefault();
+    const a = C.toCents(d.amount);
+    if(!a){ d.error="Enter an amount above zero, for example 12,50."; return render(); }
+    if(!d.d){ d.error="Choose a date."; return render(); }
+    if(!ready){ d.error="Your data is still loading. Try again in a moment."; return render(); }
+    const old = d.id ? allTx().find(x=>x.id===d.id) : null;
+    const x = {id:d.id||uid(), d:d.d, t:d.t, a, desc:d.desc.trim()||C.TYPES[d.t], cat:(out||d.t==="income")?d.cat:"", m:(out||d.t==="income")?d.m:"account", sav:d.sav, src:old?old.src:"manual", h:old?old.h:""};
+    x.ok = true;
+    const teach = d.desc.trim() && (old ? old.cat!==x.cat || C.needsType(old,data.settings.rules) : d.catTouched);
+    putTx([x]); month = x.d.slice(0,7);
+    if(teach && learn(x.desc,x.t,x.cat)) persist("settings");
+    const was = d.id; draft = newDraft(d.t);
+    if(was) view = "list";
+    notice = (was?"Saved: ":"Added: ")+C.TYPES[x.t].toLowerCase()+" of "+fmt(a)+".";
+    render(); window.scrollTo(0,0);
+  }},
+    h("div",{class:"chips",role:"group","aria-label":"Type"},Object.entries(C.TYPES).map(([k,v])=>h("button",{type:"button","aria-pressed":String(d.t===k),onclick:()=>{d.t=k;d.catTouched=false;d.error="";render();}},v))),
+    help?h("p",{class:"muted small"},help):null,
+    h("div",{class:"fields"},
+      field("Amount in euros","f-amount",h("input",{value:d.amount,inputmode:"decimal",placeholder:"0,00",autocomplete:"off",oninput:e=>d.amount=e.target.value}),"full amount"),
+      field(descLabel,"f-desc",h("input",{value:d.desc,maxlength:"80",autocomplete:"off",oninput:e=>{d.desc=e.target.value; if(catSel&&!d.catTouched){d.cat=auto();catSel.value=d.cat;}}}),"full"),
+      field("Date","f-date",h("input",{type:"date",value:d.d,oninput:e=>d.d=e.target.value})),
+      catSel?field("Category","f-cat",catSel):null,
+      (out||d.t==="income")?field(d.t==="income"?"Received in":"Paid with","f-method",h("select",{value:d.m,onchange:e=>d.m=e.target.value},options([["account","Card or bank account"],["cash","Cash"]]))):null,
+      isSav?field("Savings account","f-sav",h("select",{value:d.sav,onchange:e=>d.sav=e.target.value},options(C.SAVINGS))):null),
+    d.error?h("p",{class:"flag",role:"alert"},d.error):null,
+    h("div",{class:"actions"},
+      h("button",{class:"primary",type:"submit"},d.id?"Save changes":"Add "+C.TYPES[d.t].toLowerCase()),
+      d.id?h("button",{type:"button",onclick:()=>{draft=newDraft();go("list");}},"Cancel"):null,
+      d.id?h("button",{type:"button",class:"danger",onclick:()=>{ if(confirming!==d.id){confirming=d.id;return render();} removeTx(d.id); draft=newDraft(); view="list"; confirming=""; notice="Deleted."; render(); }},confirming===d.id?"Tap again to delete":"Delete"):null));
+  return card(d.id?"Edit transaction":"Add a transaction", form,
+    d.id?null:h("p",{class:"small muted",style:"margin:14px 0 0"},h("button",{type:"button",class:"link",onclick:()=>{go("import");document.getElementById("cash-button")?.scrollIntoView();}},"Set up a cash button on your iPhone Home Screen")));
+}
+
+/* ---------- list ---------- */
+function list(){
+  const results = h("div");
+  const draw = () => {
+    const q = C.norm(filter.q);
+    const rows = allTx().filter(x=>x.d.slice(0,7)===month && (!filter.t||x.t===filter.t) && (!filter.cat||(x.cat===filter.cat&&(x.t==="expense"||x.t==="send"))) && (!q||C.norm(x.desc+" "+x.cat).includes(q))).sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:a.id<b.id?1:-1);
+    const out = []; let last = "";
+    for(const x of rows){
+      if(x.d!==last){ out.push(h("div",{class:"day"},dayName(x.d))); last=x.d; }
+      const sign = x.t==="income"?"+":(x.t==="expense"||x.t==="send")?"−":"";
+      const meta = [C.TYPES[x.t], x.cat, (x.t==="save"||x.t==="unsave")?x.sav:null, x.m==="cash"?"cash":null].filter(Boolean).join(" · ");
+      out.push(h("button",{class:"row",onclick:()=>editTx(x)},
+        h("span",null,x.desc,h("small",null,meta)), h("span",{class:"num"+(sign==="+"?" plus":"")},sign+fmt(x.a))));
+    }
+    results.replaceChildren(...(out.length?out:[h("p",{class:"muted"},"Nothing matches in "+monthName(month)+".")]));
+  };
+  draw();
+  return card("Transactions",
+    h("div",{class:"fields"},
+      field("Search","q",h("input",{type:"search",value:filter.q,oninput:e=>{filter.q=e.target.value;draw();}}),"full"),
+      field("Type","ft",h("select",{value:filter.t,onchange:e=>{filter.t=e.target.value;draw();}},options([["","All types"],...Object.entries(C.TYPES)]))),
+      field("Spending category","fc",h("select",{value:filter.cat,onchange:e=>{filter.cat=e.target.value;draw();}},options([["","All categories"],...C.OUT_CATS.map(c=>[c,c])])))),
+    results);
+}
+
+/* ---------- import ---------- */
+function startReview(res){
+  importError = "";
+  if(res.error){ importError = res.error; review=null; }
+  else if(!res.items.length && !res.ignored.length) importError = "There is nothing to read in that.";
+  else { C.markDuplicates(res.items, allTx(), data.settings.seen); review = {...res, showSeen:false}; }
+  render();
+}
+async function readFile(file){
+  if(file.size>3e6) throw new Error("big");
+  const buf = await file.arrayBuffer();
+  try{ return new TextDecoder("utf-8",{fatal:true}).decode(buf); }catch(e){ return new TextDecoder("windows-1252").decode(buf); }
+}
+function pick(label, id, accept, parse){
+  return field(label,id,h("input",{type:"file",accept,onchange:async e=>{
+    const f = e.target.files[0]; if(!f) return;
+    if(!ready){ importError="Your data is still loading. Try again in a moment."; return render(); }
+    try{ startReview(parse(await readFile(f))); }catch(err){ importError="That file could not be read. Choose a text or CSV file under 3 MB."; render(); }
+  }}));
+}
+
+function reviewView(){
+  const r = review, fresh = r.items.filter(i=>!i.seen), shown = r.showSeen?r.items:fresh, seenCount = r.items.length-fresh.length;
+  const addButton = h("button",{class:"primary",onclick:()=>{
+    const chosen = r.items.filter(i=>i.include);
+    putTx(chosen.map(i=>cleanTx({...i,id:uid(),ok:!!i.catTouched})));
+    for(const i of chosen) if(i.catTouched) learn(i.desc,i.t,i.cat);
+    data.settings.seen = [...new Set([...data.settings.seen,...r.items.map(i=>i.h)])].slice(-4000);
+    persist("settings");
+    if(chosen.length) month = chosen.map(i=>i.d).sort().pop().slice(0,7);
+    review = null; pasteText=""; skipped.clear(); lastAnswer=null;
+    go(C.pending(allTx(),data.settings.rules).length?"sort":"overview");
+    notice = chosen.length+(chosen.length===1?" transaction added.":" transactions added."); banners();
+  }});
+  const count = () => { const n = r.items.filter(i=>i.include).length; addButton.textContent = n ? "Add "+n+" ticked" : "Done, add nothing"; };
+  count();
+  const rows = shown.slice(0,400).map((i,k)=>{
+    const catBox = h("div");
+    const drawCat = () => {
+      const cats = i.t==="income"?C.IN_CATS:(i.t==="expense"||i.t==="send")?C.OUT_CATS:null;
+      if(cats){ if(!cats.includes(i.cat)) i.cat=C.categorize(i.desc,i.t,data.settings.rules); catBox.replaceChildren(field("Category","rc"+k,h("select",{value:i.cat,onchange:e=>{i.cat=e.target.value;i.catTouched=true;}},options(cats)))); }
+      else if(i.t==="save"||i.t==="unsave") catBox.replaceChildren(field("Savings account","rc"+k,h("select",{value:i.sav,onchange:e=>i.sav=e.target.value},options(C.SAVINGS))));
+      else catBox.replaceChildren();
+    };
+    drawCat();
+    return h("div",{class:"cand"},
+      h("header",null,h("input",{type:"checkbox",id:"rk"+k,checked:i.include,onchange:e=>{i.include=e.target.checked;count();}}),
+        h("label",{for:"rk"+k,style:"margin:0;color:inherit;font-size:1rem"},h("strong",{class:"num"},fmt(i.a))," on "+dayName(i.d))),
+      i.seen?h("p",{class:"flag"},"Reviewed in an earlier import."):null,
+      i.notes.map(n=>h("p",{class:"flag"},n)),
+      h("div",{class:"fields"},
+        field("Description","rd"+k,h("input",{value:i.desc,maxlength:"80",oninput:e=>i.desc=e.target.value}),"full"),
+        field("Type","rt"+k,h("select",{value:i.t,onchange:e=>{i.t=e.target.value;drawCat();}},options(Object.entries(C.TYPES)))),
+        catBox),
+      h("p",{class:"raw"},"Original: "+i.raw));
+  });
+  return card("Check before adding",
+    h("p",null,fresh.length+" new "+(fresh.length===1?"transaction":"transactions")+" found. Untick anything you do not want."),
+    seenCount?h("button",{class:"link",onclick:()=>{r.showSeen=!r.showSeen;render();}},(r.showSeen?"Hide ":"Show ")+seenCount+" already reviewed"):null,
+    rows, shown.length>400?h("p",{class:"flag"},"Showing the first 400. All ticked rows are added."):null,
+    r.ignored.length?h("details",null,h("summary",null,r.ignored.length+" skipped lines"),r.ignored.slice(0,100).map(g=>h("p",{class:"raw"},h("strong",null,g.reason+": "),g.raw))):null,
+    h("div",{class:"actions"},addButton,h("button",{onclick:()=>{review=null;render();}},"Cancel")));
+}
+
+function importView(){
+  if(review) return reviewView();
+  return h("div",{class:"grid two"},
+    h("div",{class:"span"},card("Bank alerts",
+      pick("Choose your bank-alerts.txt file","f-alerts",".txt,text/plain",t=>C.parseAlerts(t,today(),data.settings.rules)),
+      h("p",{class:"muted small"},"This file also holds the notes from your cash button. Or paste alerts below, one per line."),
+      field("Alert text","paste",h("textarea",{value:pasteText,placeholder:"Paiement carte de 12,50 € chez CARREFOUR le 01/12",oninput:e=>pasteText=e.target.value})),
+      h("div",{class:"actions"},h("button",{class:"primary",onclick:()=>{ if(!pasteText.trim()){importError="Paste an alert first.";return render();} if(!ready){importError="Your data is still loading. Try again in a moment.";return render();} startReview(C.parseAlerts(pasteText,today(),data.settings.rules)); }},"Read alerts")),
+      importError?h("p",{class:"flag",role:"alert"},importError):null)),
+    card("Bank statement",
+      h("p",{class:"muted small"},"Download your operations as CSV from your Caisse d'Epargne online banking, then choose the file. It fills in past months and anything that sent no alert."),
+      pick("Choose a CSV statement","f-csv",".csv,text/csv",t=>C.parseCSV(t,data.settings.rules))),
+    card("Automatic capture on iPhone",
+      h("p",{class:"muted small"},"Needs iOS 27. Set it up once."),
+      h("ol",null,
+        h("li",null,"In your bank app: Plus, Budget, Mes alertes. Turn on the alerts you want and choose Push mobile. Allow its notifications in iPhone Settings."),
+        h("li",null,"In Shortcuts, make a new shortcut. Add the trigger “When I receive a notification from” and choose your Caisse d'Epargne app (it may be listed as Banxo). Remove any empty filter."),
+        h("li",null,"Add the action Text. Type ",h("code",null,"@@"),", insert Current Date with the custom format ",h("code",null,"yyyy-MM-dd HH:mm"),", type ",h("code",null,"|"),", then insert the Notification variable (bell icon) twice: once as Title, once as Body."),
+        h("li",null,"Add the action Append to Text File. Append that Text to ",h("code",null,"bank-alerts.txt")," and turn on Make New Line."),
+        h("li",null,"After a real payment, open the Files app and check the new line. Then choose that file above."))),
+    h("div",{id:"cash-button"},card("Cash button on iPhone",
+      h("p",{class:"muted small"},"One tap on your Home Screen to note what you paid in cash. Set it up once."),
+      h("ol",null,
+        h("li",null,"In Shortcuts, make a new shortcut and name it Cash."),
+        h("li",null,"Add the action Ask for Input. Keep the type Text. For the question, write ",h("code",null,"Amount and what for?")),
+        h("li",null,"Add the action Text. Type ",h("code",null,"@@"),", insert Current Date with the custom format ",h("code",null,"yyyy-MM-dd HH:mm"),", type ",h("code",null,"| CASH |"),", then insert Provided Input (it may be called Ask for Input)."),
+        h("li",null,"Add the action Append to Text File. Append that Text to ",h("code",null,"bank-alerts.txt")," and turn on Make New Line."),
+        h("li",null,"Open the shortcut's Info (ⓘ) and tap Add to Home Screen."),
+        h("li",null,"Tap the button and type the amount, then what it was: ",h("code",null,"12,50 bread"),". It is added as cash at your next import.")))));
+}
+
+/* ---------- settings ---------- */
+function settings(){
+  const s = data.settings;
+  if(!startDraft){
+    const st = s.start||{}, v = c => c==null?"":(c/100).toFixed(2).replace(".",",");
+    startDraft = {date:st.date||today(), account:v(st.account), cash:v(st.cash), sav:Object.fromEntries(C.SAVINGS.map(n=>[n,v(st.sav&&st.sav[n])])), error:""};
+  }
+  const d = startDraft;
+  const input = (label,id,value,set) => field(label,id,h("input",{value,inputmode:"decimal",placeholder:"0,00",oninput:e=>set(e.target.value)}));
+  const signed = str => { const t=String(str).trim(); if(!t) return 0; const c=C.toCents(t); if(c===null) return null; return /^[-−]/.test(t)?-c:c; };
+  const balancesCard = card("Starting balances",
+    h("p",{class:"muted small"},"What you had at the start of the date below. Transactions from that day on change these amounts."),
+    h("div",{class:"fields"},
+      field("Date","s-date",h("input",{type:"date",value:d.date,oninput:e=>d.date=e.target.value}),"full"),
+      input("Bank account","s-acc",d.account,v=>d.account=v), input("Cash","s-cash",d.cash,v=>d.cash=v),
+      C.SAVINGS.map((n,k)=>input(n,"s-sav"+k,d.sav[n],v=>d.sav[n]=v))),
+    d.error?h("p",{class:"flag",role:"alert"},d.error):null,
+    h("div",{class:"actions"},h("button",{class:"primary",onclick:()=>{
+      const account=signed(d.account), cash=signed(d.cash), sav={};
+      for(const n of C.SAVINGS){ const c=signed(d.sav[n]); if(c===null) { d.error="Check the amount for "+n+"."; return render(); } if(c) sav[n]=c; }
+      if(account===null||cash===null||!d.date){ d.error="Check the date and amounts. Example: 1250,00"; return render(); }
+      if(!ready){ d.error="Your data is still loading."; return render(); }
+      data.settings.start={date:d.date,account,cash,sav}; persist("settings"); startDraft=null; notice="Balances saved."; view="overview"; render(); window.scrollTo(0,0);
+    }},"Save balances")));
+  const budgetCard = card("Monthly limits",
+    h("p",{class:"muted small"},"Optional. Leave a category empty for no limit. Changes save as you leave a field."),
+    h("div",{class:"fields"},C.OUT_CATS.map((c,k)=>field(c,"b"+k,h("input",{inputmode:"decimal",value:s.budgets[c]?String(s.budgets[c]/100).replace(".",","):"",onchange:e=>{
+      const v=C.toCents(e.target.value); if(!ready) return;
+      const b={...data.settings.budgets}; if(v) b[c]=v; else { delete b[c]; if(e.target.value.trim()) e.target.value=""; }
+      data.settings.budgets=b; persist("settings");
+    }})))));
+  const rules = Object.entries(s.rules);
+  const rulesCard = card("Remembered names", rules.length? rules.map(([k,c])=>h("div",{class:"row"},h("span",null,k.replace(/^in:/,""),h("small",null,c+(k.startsWith("in:")?" (money in)":""))),h("button",{onclick:()=>{const r={...data.settings.rules};delete r[k];data.settings.rules=r;persist("settings");render();}},"Forget"))) : h("p",{class:"muted"},"When you tell the app what a payment was, it remembers that name here."));
+  const dataCard = card("Your data",
+    h("p",{class:"muted small"},"Your money data is saved only on this phone. Download a backup now and then and keep it in Files. "+(lastBackup()?"Last backup: "+dayName(lastBackup())+".":"No backup made here yet.")),
+    h("div",{class:"actions"},
+      h("button",{onclick:()=>save("my-money.csv",toCSV())},"Download spreadsheet (CSV)"),
+      h("button",{onclick:()=>save("my-money-backup.json",JSON.stringify(data))},"Download backup")),
+    h("div",{style:"margin-top:14px"},field("Restore from a backup file","f-restore",h("input",{type:"file",accept:".json,application/json",onchange:async e=>{
+      const f=e.target.files[0]; if(!f||!ready) return;
+      try{
+        const j=JSON.parse(await readFile(f)); const list=Object.values(j.months).flat().map(cleanTx).filter(Boolean);
+        const have=new Set(allTx().map(x=>x.id)), add=list.filter(x=>!have.has(x.id));
+        putTx(add); const inc=cleanSettings(j.settings), cur=data.settings;
+        data.settings={start:cur.start||inc.start, rules:{...inc.rules,...cur.rules}, budgets:{...inc.budgets,...cur.budgets}, seen:[...new Set([...inc.seen,...cur.seen])].slice(-4000),
+          bills:[...cur.bills, ...inc.bills.filter(b=>!cur.bills.some(c=>c.id===b.id))], hidden:[...new Set([...inc.hidden,...cur.hidden])]};
+        persist("settings"); startDraft=null; notice=add.length+" transactions restored.";
+      }catch(err){ notice="That is not a My Money backup file."; }
+      render(); window.scrollTo(0,0);
+    }}))),
+    h("div",{class:"actions"},
+      demo?null:h("button",{onclick:enterDemo},"See example data"),
+      h("button",{class:"danger",onclick:()=>{
+        if(!ready) return;
+        if(confirming!=="all"){confirming="all";return render();}
+        data.months={}; data.settings=emptyData().settings;
+        persist("settings");
+        confirming=""; startDraft=null; notice="All data deleted."; view="overview"; render();
+      }},confirming==="all"?"Tap again to delete everything":"Delete all data")));
+  const motionCard = card("Start-up sequence",
+    h("div",{style:"display:flex;gap:12px;align-items:center"},
+      h("input",{type:"checkbox",id:"s-boot",checked:bootWanted(),onchange:e=>{ try{ localStorage.setItem(BOOT_KEY,e.target.checked?"on":"off"); }catch(err){} }}),
+      h("label",{for:"s-boot",style:"margin:0;color:inherit;font-size:1rem"},"Play it when the app opens on this device")),
+    h("div",{class:"actions"},h("button",{onclick:replay},"Play it now")));
+  return h("div",{class:"grid two"},balancesCard,budgetCard,rulesCard,dataCard,motionCard);
+}
+function toCSV(){
+  const q = v => { let s=String(v); if(/^[=+\-@\t\r]/.test(s)) s="'"+s; return '"'+s.replace(/"/g,'""')+'"'; };
+  return "﻿"+["Date;Type;Description;Category;Amount EUR;Paid with;Savings account", ...allTx().sort((a,b)=>a.d<b.d?-1:1).map(x=>[q(x.d),q(C.TYPES[x.t]),q(x.desc),q(x.cat),(x.a/100).toFixed(2).replace(".",","),q(x.m),q((x.t==="save"||x.t==="unsave")?x.sav:"")].join(";"))].join("\r\n");
+}
+const BACKUP_KEY = "my-agent-backup";
+function lastBackup(){ try{ return localStorage.getItem(BACKUP_KEY); }catch(e){ return null; } }
+async function save(filename, text){
+  try{
+    const type = filename.endsWith(".csv") ? "text/csv" : "application/json", file = new File([text], filename, {type});
+    if(navigator.canShare && navigator.canShare({files:[file]}) && window.matchMedia("(pointer: coarse)").matches) await navigator.share({files:[file]});
+    else { const url = URL.createObjectURL(file), a = h("a",{href:url,download:filename}); document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000); }
+    if(filename.endsWith(".json") && !demo){ try{ localStorage.setItem(BACKUP_KEY, today()); }catch(e){} if(view==="settings") render(); }
+  }catch(e){ if(e.name!=="AbortError") notice="The file could not be saved. Please try again."; }
+  banners();
+}
+
+/* ---------- example data ---------- */
+function enterDemo(){
+  realData = data; demo = true; data = emptyData(); const now = today().slice(0,7); let n=0;
+  for(let i=5;i>=0;i--){
+    const m = C.addMonths(now,-i);
+    const rows = [[1,"income",215000,"Salaire","Salary"],[2,"expense",68000,"Loyer","Housing"],[3,"expense",1349,"Netflix","Subscriptions"],[4,"expense",1999,"Free Mobile","Bills & phone"],[5,"save",20000+i*500,"Monthly saving",""],[6,"expense",6240+i*310,"Carrefour","Groceries"],[8,"withdraw",6000,"Cash",""],[9,"expense",1250,"Boulangerie","Eating out","cash"],[12,"expense",8640,"Navigo","Transport"],[14,"expense",5480-i*200,"Leclerc","Groceries"],[17,"expense",3290+(i===0?5200:0),"Uber Eats","Eating out"],[19,"send",2500,"Camille","Sent to people"],[22,"expense",4599-i*400,"Decathlon","Shopping"],[25,"expense",7115,"Lidl","Groceries"]];
+    data.months[m] = rows.map(r=>({id:"demo"+(n++), d:m+"-"+String(r[0]).padStart(2,"0"), t:r[1], a:r[2], desc:r[3], cat:r[4], m:r[5]||"account", sav:"Livret A", src:"manual", h:""}));
+  }
+  [["SUMUP *MARCO",1450],["SNC LE CENTRAL",870]].forEach((r,k)=>(data.months[now]=data.months[now]||[]).push({id:"demoq"+k, d:today(), t:"expense", a:r[1], desc:r[0], cat:"Other", m:"account", sav:"Livret A", src:"alert", h:"", ok:false}));
+  data.settings.start = {date:C.addMonths(now,-5)+"-01", account:90000, cash:4000, sav:{"Livret A":250000}};
+  month = C.addMonths(now,-1); startDraft=null; review=null; draft=newDraft(); skipped.clear(); lastAnswer=null; go("overview");
+}
+function leaveDemo(){ data = realData; realData=null; demo=false; skipped.clear(); lastAnswer=null; month=today().slice(0,7); startDraft=null; review=null; draft=newDraft(); go(view==="home"?"home":"overview"); }
+
+/* ---------- motion ---------- */
+const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const BOOT_KEY = "my-money-boot";
+const bootWanted = () => { try{ return localStorage.getItem(BOOT_KEY)!=="off"; }catch(e){ return true; } };
+let booting = false, seenKeys = new Set(), watcher = null;
+function countUp(el){
+  for(const n of el.querySelectorAll("[data-cents]")){
+    const end = +n.dataset.cents, t0 = performance.now()+250;
+    const step = t => { if(!n.isConnected) return; const p = Math.min(1,Math.max(0,(t-t0)/900)); n.textContent = fmt(Math.round(end*(1-Math.pow(1-p,3)))); if(p<1) requestAnimationFrame(step); };
+    n.textContent = fmt(0); requestAnimationFrame(step);
+    setTimeout(()=>{ n.textContent = fmt(end); },1600);
+  }
+}
+// Panels, bars, insights and rows power on the first time they scroll into view.
+function reveal(){
+  if(watcher) watcher.disconnect();
+  if(still || !("IntersectionObserver" in window)) return;
+  const keys = new Map();
+  watcher = new IntersectionObserver(entries => {
+    if(booting) return;
+    entries.filter(e=>e.isIntersecting).forEach((e,i)=>{
+      const el = e.target; watcher.unobserve(el); seenKeys.add(keys.get(el));
+      el.style.setProperty("--delay",Math.min(i,8)*90+"ms"); el.classList.remove("pre"); el.classList.add("on");
+      countUp(el);
+      el.addEventListener("animationend",function done(ev){ if(ev.target===el){ el.removeEventListener("animationend",done); setTimeout(()=>el.classList.remove("on"),700); } });
+    });
+  },{rootMargin:"0px 0px -8% 0px",threshold:0});
+  $("main").querySelectorAll(".card, .insight, .bar, .row").forEach((el,i)=>{
+    const key = view+":"+i;
+    if(seenKeys.has(key)) return;
+    keys.set(el,key); el.classList.add("pre"); watcher.observe(el);
+  });
+}
+// Pixel badge: the Apollo lunar module "Eagle" comes down on a planet and throws up dust
+const Landing = (()=>{
+  const SIZE = 128, MID = 64, INNER = 56, TOUCH = 2.4, START = -40, END = 63;
+  // the lander is drawn once into a small grid, seen from the front
+  const SW = 49, SH = 38, SX = 24, ship = Array.from({length:SH},()=>new Array(SW).fill(null));
+  const dot = (dx,y,c) => { const gx = SX+dx, gy = y+1; if(gx>=0&&gx<SW&&gy>=0&&gy<SH) ship[gy][gx] = c; };
+  const both = (dx,y,c) => { dot(dx,y,c); dot(-dx,y,c); };
+  const box = (x0,y0,x1,y1,c) => { for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++) dot(x,y,c); };
+  function shape(pts, colour){
+    for(let y=0;y<SH-1;y++) for(let dx=-SX;dx<=SX;dx++){
+      let inside = false;
+      for(let i=0,j=pts.length-1;i<pts.length;j=i++){
+        const [ax,ay] = pts[i], [bx,by] = pts[j], py = y+.5;
+        if((ay>py)!==(by>py) && dx < (bx-ax)*(py-ay)/(by-ay)+ax) inside = !inside;
+      }
+      if(inside) dot(dx,y,colour(dx,y));
+    }
+  }
+  function line(ax,ay,bx,by,c){
+    const n = Math.max(Math.abs(bx-ax),Math.abs(by-ay));
+    for(let i=0;i<=n;i++) dot(Math.round(ax+(bx-ax)*i/n), Math.round(ay+(by-ay)*i/n), c);
+  }
+  const GOLD = ["#a8660e","#d18b18","#eaa92a","#ffd45a"];
+  const foil = (dx,y) => { const n = Math.abs((dx*7+y*13+((dx+y*3)%5)*3)%9); return GOLD[Math.max(0,Math.min(3,(n<2?0:n<5?1:n<8?2:3)-(dx>7?1:0)))]; };
+  // side legs, braces and dish footpads
+  for(const s of [-1,1]){
+    line(s*13,21,s*19,31,"#ece6da"); line(s*12,21,s*18,31,"#a39a8c");
+    line(s*10,27,s*17,29,"#8f877a"); line(s*14,20,s*18,28,"#c98516");
+    for(let k=17;k<=21;k++) dot(s*k,32,"#f4efe4");
+    for(let k=16;k<=22;k++) dot(s*k,33,"#a39a8c");
+  }
+  // descent engine bell
+  shape([[-3,27],[3.6,27],[6,32],[-5.4,32]], dx=>dx<-1?"#8a7d70":dx>2?"#2e2620":"#55493f");
+  // descent stage wrapped in gold foil
+  shape([[-12.5,19],[13.5,19],[15.5,21],[15.5,25.5],[12.5,28],[-11.5,28],[-14.5,25.5],[-14.5,21]], foil);
+  box(-13,19,13,19,"#d8d2c6");
+  for(const x of [-7,8]) line(x,20,x,27,"#7a4708");
+  box(9,22,13,25,"#33261a"); box(10,23,12,23,"#5a4630"); box(-13,23,-10,26,"#7a4708");
+  // radar dish and antennas on top
+  line(-7,6,-11,0,"#d8d2c6"); dot(-11,0,"#ffffff");
+  line(8,6,13,3,"#a39a8c");
+  shape([[12,0],[16,0],[18,2],[18,4],[16,6],[12,6],[10.6,4],[10.6,2]], (dx,y)=>y>3||dx>15?"#a39a8c":"#ece6da"); box(13,2,14,3,"#55493f");
+  box(-1,4,1,5,"#8f877a");
+  shape([[-2,0],[3,0],[4.5,1.5],[3,4],[-2,4],[-3.5,1.5]], (dx,y)=>y>2?"#8f877a":"#d8d2c6"); box(0,1,1,2,"#3a322b");
+  // ascent stage: tank on one side, equipment bay on the other, angled cabin
+  shape([[-9,8],[-13,9],[-14.6,13],[-13,17],[-9,17]], (dx,y)=>y>13?"#8f877a":"#bdb6a9");
+  shape([[10,7],[13.6,8],[15.6,11],[15.6,14],[13,17.6],[10,17]], (dx,y)=>y<10&&dx<14?"#d8d2c6":dx>13?"#6f675c":"#a39a8c");
+  shape([[-6.5,5],[7.5,5],[10.6,8],[10.6,16],[7.5,19],[-6.5,19],[-9.6,16],[-9.6,8]], dx=>dx<-5?"#f4efe4":dx>5?"#9a9284":"#cfc8bb");
+  shape([[-7,7],[8,7],[8,11],[4,14],[-3,14],[-7,11]], ()=>"#6f675c");
+  for(const s of [-1,1]){
+    shape([[s*7+.5,7.6],[s*1+.5,9.4],[s*4+.5,13.4]], ()=>"#10202f");
+    dot(s*4,9,"#6fd3ff"); dot(s*5,9,"#2f6f96");
+  }
+  box(-2,13,2,17,"#8f877a"); box(-1,14,1,17,"#453d35"); dot(1,15,"#ffd45a");
+  box(-9,15,-7,16,"#55493f"); box(7,15,9,15,"#55493f");
+  // thruster clusters
+  for(const s of [-1,1]){
+    line(s*10,11,s*16,11,"#8f877a"); box(s*17-1,10,s*17+1,12,"#d8d2c6");
+    box(s*17-1,8,s*17,9,"#3a322b"); box(s*17-1,13,s*17,14,"#3a322b"); dot(s*19,11,"#3a322b"); dot(s*20,10,"#3a322b"); dot(s*20,11,"#3a322b"); dot(s*20,12,"#3a322b");
+  }
+  // front leg with porch and ladder
+  box(-4,18,4,19,"#ece6da"); box(-4,20,4,20,"#8f877a");
+  line(-2,20,-2,33,"#ece6da"); line(2,20,2,33,"#a39a8c");
+  for(let y=22;y<=31;y+=2) box(-1,y,1,y,"#d8d2c6");
+  for(let k=-3;k<=3;k++) dot(k,34,"#f4efe4");
+  for(let k=-4;k<=4;k++) dot(k,35,"#a39a8c");
+  const edge = [];
+  for(let y=0;y<SH;y++) for(let x=0;x<SW;x++)
+    if(!ship[y][x] && [[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>ship[y+b] && ship[y+b][x+a])) edge.push([x,y]);
+  for(const [x,y] of edge) ship[y][x] = "#1a0b04";
+
+  const ground = x => 190 - Math.sqrt(96*96-(x-MID)*(x-MID));
+  let ctx = null, frame = 0, raf = 0, t0 = 0, dust = [], seed = 1;
+  const rnd = () => (seed = (seed*16807)%2147483647)/2147483647;
+  const px = (x,y,c) => { x=Math.round(x); y=Math.round(y); if((x-MID)**2+(y-MID)**2<=INNER*INNER){ ctx.fillStyle=c; ctx.fillRect(x,y,1,1); } };
+  const stars = Array.from({length:34},(_,i)=>[(i*47+13)%112+8, (i*29+7*(i%5))%80+8, i%7]);
+  const SKY = ["#0b0614","#130919","#1f0e1d","#331317","#4d1d10"];
+  const SAND = ["#ffd9a8","#f4a35c","#ffa23a","#d9651c","#b4481b"];
+
+  const where = t => { const p = Math.min(1,t/TOUCH); return {p, y:START+(END-START)*(1-Math.pow(1-p,2.2)), x:Math.sin(t*6)*2.4*(1-p)}; };
+  function puff(n, force){
+    for(let i=0;i<n;i++){
+      const side = rnd()<.5?-1:1, x = MID+side*rnd()*13;
+      const life = 35+rnd()*55;
+      dust.push({x, y:ground(x)-rnd()*2, vx:side*(.25+rnd()*1.5)*force, vy:-(rnd()*.8)*force, life, c:SAND[Math.floor(rnd()*SAND.length)], r:rnd()<.12?3:rnd()<.45?2:1, front:rnd()<.55});
+    }
+  }
+  function step(f){
+    const t = f/60, at = where(t), height = END-at.y;
+    if(t<TOUCH && height<38) puff(Math.round((1-height/38)*4), .55+(1-height/38)*.45);
+    if(f===Math.round(TOUCH*60)) puff(90,1.15);
+    for(const d of dust){
+      d.x += d.vx; d.y += d.vy; d.vx *= .962; d.vy = d.vy*.97+.012; d.life--;
+      const g = ground(d.x); if(d.y>g){ d.y=g; d.vy=0; }
+    }
+    dust = dust.filter(d=>d.life>0);
+  }
+  function grains(front, f){
+    for(const d of dust) if(d.front===front){
+      for(let a=0;a<d.r;a++) for(let b=0;b<d.r;b++)
+        if(d.life>22 || (Math.round(d.x)+a+Math.round(d.y)+b+(f>>2))%2===0) px(d.x+a,d.y-b,d.c);
+    }
+  }
+  function draw(f){
+    const t = f/60, at = where(t);
+    ctx.clearRect(0,0,SIZE,SIZE);
+    for(let y=8;y<=120;y++) for(let x=8;x<=120;x++){
+      const v = Math.max(0,Math.min(SKY.length-1,(y-14)/18)), k = Math.floor(v);
+      px(x,y,SKY[Math.min(SKY.length-1, k + (v-k>.66 && (x+y)%2===0 ? 1 : 0))]);
+    }
+    for(const [x,y,k] of stars){ const on = ((f>>4)+k)%7; px(x,y,on?(k<2?"#ffd9a8":"#8d6a73"):"#ffffff"); if(k===0&&!on){ px(x-1,y,"#8d6a73"); px(x+1,y,"#8d6a73"); px(x,y-1,"#8d6a73"); px(x,y+1,"#8d6a73"); } }
+    for(let y=-7;y<=7;y++) for(let x=-7;x<=7;x++) if(x*x+y*y<=45) px(93+x,31+y, x+y>4?"#8a4f30":x+y<-5?"#ffd9a8":"#d0915a");
+    px(91,30,"#8a4f30"); px(92,30,"#8a4f30"); px(95,34,"#6d3b22"); px(94,27,"#a86a3c");
+    for(let x=8;x<=120;x++){
+      const top = Math.round(ground(x));
+      for(let y=top;y<=120;y++){
+        const d = y-top, odd = (x+y)%2===0;
+        px(x,y, d===0?"#ffb066" : d<3?"#e0701f" : d<8||(d<10&&odd)?"#b4481b" : d<16||(d<18&&odd)?"#8f3514" : "#6b250f");
+      }
+    }
+    for(const [cx,cy,rx,ry] of [[34,106,10,3],[88,111,12,4],[58,117,7,2],[103,101,5,2],[22,99,3,1]])
+      for(let y=-ry;y<=ry+1;y++) for(let x=-rx;x<=rx;x++){
+        const e = (x/rx)**2+(y/ry)**2;
+        if(e<=1) px(cx+x,cy+y, y<0?"#521a09":"#7a2c10"); else if(y>0 && (x/rx)**2+((y-1)/ry)**2<=1) px(cx+x,cy+y,"#f08a3e");
+      }
+    for(const [x,y] of [[47,101],[75,99],[18,110],[68,108],[42,114],[108,108]]){ px(x,y,"#ee8a45"); px(x+1,y,"#ee8a45"); px(x,y+1,"#521a09"); px(x+1,y+1,"#521a09"); px(x+2,y+1,"#521a09"); }
+    const w = Math.round(8+16*at.p);
+    if(at.p>.6) for(let k=0;k<3;k++) for(let x=-w+k*4;x<=w-k*4;x++){ const y = Math.round(ground(MID+x))+1+k; if((x+y)%2===0) px(MID+x,y,"#521a09"); }
+    grains(false,f);
+    const bump = t<TOUCH ? 0 : t<TOUCH+.14 ? 1 : t<TOUCH+.26 ? -1 : 0;
+    const left = Math.round(MID+at.x)-SX, top = Math.round(at.y)+bump-1;
+    if(t<TOUCH){
+      const from = top+33, length = 9+((f>>1)%3)*3+Math.round(6*(1-at.p));
+      for(let k=0;k<length;k++){
+        const y = from+k, half = Math.max(0,Math.round(4*(1-k/length)+((k+f)%3===0?1:0)));
+        if(y>=ground(MID)){ for(let x=-12;x<=12;x++) if((x+f+k)%3) px(MID+at.x+x,ground(MID+x)-1+(Math.abs(x)%4===0?-1:0),Math.abs(x)<4?"#fff6c0":Math.abs(x)<8?"#ffc23a":"#e8581c"); break; }
+        for(let x=-half;x<=half;x++) px(MID+at.x+x,y, Math.abs(x)<=half*.3?"#fff6c0":Math.abs(x)<=half*.7?"#ffc23a":"#e8581c");
+      }
+    }
+    for(let y=0;y<SH;y++) for(let x=0;x<SW;x++) if(ship[y][x]) px(left+x,top+y,ship[y][x]);
+    if((f>>4)%2===0) px(left+SX-11,top+1,"#ff5a3c");
+    if(t<TOUCH && (f>>3)%3===0){ const side = (f>>3)%2?1:-1; for(let k=0;k<4;k++){ px(left+SX+side*(22+k),top+12+((k+f)%3)-1,k<2?"#ffffff":"#c9bfb5"); } }
+    grains(true,f);
+    // round badge frame
+    for(let y=0;y<SIZE;y++) for(let x=0;x<SIZE;x++){
+      const d = Math.hypot(x-MID,y-MID);
+      if(d>INNER && d<=63){ ctx.fillStyle = d>60.5?"#ffa23a" : d>57.5?"#2c1408" : "#c9641f"; ctx.fillRect(x,y,1,1); }
+    }
+    for(let i=0;i<12;i++){ const a = i*Math.PI/6; ctx.fillStyle="#ffd9a8"; ctx.fillRect(Math.round(MID+59*Math.cos(a))-1,Math.round(MID+59*Math.sin(a))-1,2,2); }
+  }
+  function stop(){ cancelAnimationFrame(raf); raf = 0; }
+  function start(){
+    stop(); ctx = document.getElementById("landing").getContext("2d"); if(!ctx) return;
+    frame = 0; dust = []; seed = 7; t0 = performance.now(); draw(0);
+    const tick = now => {
+      const target = Math.min(600,Math.floor((now-t0)*.06));
+      if(target>frame){ while(frame<target) step(++frame); draw(frame); }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+  }
+  return {start, stop};
+})();
+
+let bootTimer = null, bootRun = 0;
+function finishBoot(){
+  const boot = $("boot"), run = bootRun;
+  if(!booting || boot.classList.contains("leaving")) return;
+  clearTimeout(bootTimer); boot.classList.add("leaving");
+  setTimeout(()=>{ if(run!==bootRun) return; boot.hidden = true; booting = false; Landing.stop(); reveal(); },450);
+}
+function startUp(force){
+  const boot = $("boot");
+  if(still || (!force && !bootWanted())) return;
+  bootRun++; booting = true; boot.classList.remove("leaving"); boot.hidden = false;
+  Landing.start();
+  bootTimer = setTimeout(finishBoot,3600);
+}
+function replay(){ view="home"; seenKeys.clear(); startUp(true); render(); window.scrollTo(0,0); }
+$("boot").addEventListener("click",finishBoot);
+$("boot").addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "||e.key==="Escape"){ e.preventDefault(); finishBoot(); } });
+
+/* ---------- render ---------- */
+function render(){
+  const tabs = [["overview","Overview"],["graphs","Graphs"],["add","Add"],["sort","Sort"],["list","History"],["import","Import"]];
+  const asking = ready ? C.pending(allTx(), data.settings.rules).length : 0;
+  const front = view==="home", money = !front && view!=="weather";
+  $("title").textContent = front ? "My agent" : money ? "My Money" : "Weather";
+  $("back").hidden = front; $("gear").hidden = !money; $("nav").hidden = !money; $("month").hidden = !money;
+  $("nav").replaceChildren(...tabs.map(([k,l])=>h("button",{"aria-current":view===k?"page":null,onclick:()=>{ if(k!=="add"||draft.id) draft=newDraft(); startDraft=null; if(k==="sort") skipped.clear(); go(k); }},l,
+    k==="sort"&&asking?h("span",{class:"badge","aria-label":asking+" to answer"},String(asking)):null)));
+  $("gear").setAttribute("aria-current",view==="settings"?"page":"false");
+  const showMonth = view==="overview"||view==="list"||view==="graphs";
+  $("month").replaceChildren(...(showMonth?[
+    h("button",{"aria-label":"Previous month",onclick:()=>{month=C.addMonths(month,-1);render();}},"‹"),
+    h("strong",null,monthName(month)),
+    h("button",{"aria-label":"Next month",disabled:month>=today().slice(0,7)&&!allTx().some(x=>x.d.slice(0,7)>month),onclick:()=>{month=C.addMonths(month,1);render();}},"›")]:[]));
+  banners();
+  $("status").classList.toggle("wait",!ready);
+  $("status").lastElementChild.textContent = !ready ? "Starting" : demo ? "Simulation mode" : mode==="local" ? "Systems online, saved on this phone" : "Systems online, not saving";
+  if(!ready && mode!=="local" && money) return $("main").replaceChildren(card(null,h("p",{class:"muted"},"Loading your data…")));
+  $("main").replaceChildren({home,weather:weatherView,overview,graphs,sort:sortView,list,add,import:importView,settings}[view]());
+  reveal();
+}
+let waiting = false;
+function softRender(){
+  const el = document.activeElement;
+  if(el && $("main").contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)){
+    if(!waiting){ waiting=true; el.addEventListener("blur",()=>{waiting=false;setTimeout(softRender,200);},{once:true}); }
+    return banners();
+  }
+  render();
+}
+$("back").addEventListener("click",()=>{ draft=newDraft(); startDraft=null; review=null; go("home"); });
+$("gear").addEventListener("click",()=>{ draft=newDraft(); startDraft=null; go("settings"); });
+startUp(); startLocal(); refreshWeather(15);
+if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
+})();
+</script>
+</body>
+</html>
