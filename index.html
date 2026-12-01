@@ -173,7 +173,7 @@ svg .scrub{fill:transparent;cursor:crosshair;touch-action:pan-y}
 /* front page */
 [hidden]{display:none!important}
 .backrow button{text-decoration:none;font-weight:700;padding:4px 0 10px}
-.hero{display:flex;flex-direction:column;justify-content:center;min-height:46vh;padding:12px 0 24px}
+.hero{display:flex;flex-direction:column;justify-content:center;min-height:52vh;padding:12px 0 24px}
 .hero .date{color:var(--muted);text-transform:uppercase;letter-spacing:.1em;font-size:.87rem;margin:0 0 10px}
 .hero .hello{font:700 clamp(2rem,10vw,4.4rem)/1.08 var(--display);margin:0;color:var(--ink);text-shadow:0 0 24px var(--glow);text-wrap:balance}
 .hero .hello span{display:block;color:var(--accent)}
@@ -193,6 +193,21 @@ a{color:var(--accent)}
 .wx-now small{display:block;color:var(--muted);font-size:.87rem}
 .wx-wear strong{color:var(--accent)}
 .row.hour,.row.service{cursor:default}
+.wx-col{display:contents}
+#wx-current{order:1}#wx-wear{order:2}#wx-next{order:3}#wx-hours{order:4}#wx-services{order:5}#wx-place,.wx-credit{order:6}
+#wx-next p{margin:0 0 8px}
+@media(min-width:760px){.wx-col{display:flex;flex-direction:column;gap:14px;min-width:0;align-self:stretch}.wx-col>.card:last-child{flex:1}}
+
+/* events */
+.rubric.compact{margin-top:22px;padding:12px 14px}
+.rubric.compact h2{font-size:.9rem;margin-bottom:4px;padding-bottom:6px}
+.rubric.compact p{margin:6px 0 0;font-size:.9rem}
+.soon-list{list-style:none;margin:0;padding:0}
+.soon-list li{display:grid;grid-template-columns:3.9em minmax(0,1fr) auto;gap:10px;margin:0;padding:5px 0;font-size:.9rem}
+.soon-list li>span:first-child{color:var(--muted)}
+.soon-list li>span:nth-child(2){overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.soon-list li>span:last-child{color:var(--accent)}
+.soon-list li.now>span{color:var(--warn);font-weight:700}
 
 /* start-up sequence */
 #boot{position:fixed;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;background:repeating-linear-gradient(0deg,rgba(255,162,58,.06) 0 1px,transparent 1px 4px),radial-gradient(circle at 50% 42%,#4a2009,#080402 70%);cursor:pointer}
@@ -292,7 +307,9 @@ const Weather = (() => {
     const live = c && typeof c.time==="string" && Math.abs(clock(c.time)-clock(now))<=75*60000;
     const current = live ? {temp:num(c.temperature_2m), feels:num(c.apparent_temperature), code:num(c.weather_code), wind:num(c.wind_speed_10m), rain:num(c.precipitation)}
       : {temp:thisHour.temp??null, feels:thisHour.feels??null, code:thisHour.code??null, wind:thisHour.wind??null, rain:thisHour.rain??null};
-    return {date, hour, late, day, today, tomorrow, now:current, live:!!live, hours:slot, window:summarise(slot)};
+    const after = dayAt(data.daily, data.daily.time[di+(late?2:1)]);     // the day after the one advised on
+    const next = after ? {day:after, window:summarise(hours.filter(x=>x.t>=after.date+"T07:00" && x.t<=after.date+"T22:00"))} : null;
+    return {date, hour, late, day, today, tomorrow, next, now:current, live:!!live, hours:slot, window:summarise(slot)};
   }
 
   // Clothes for a stretch of the day: lowest and highest "feels like", rain, snow, wind and sun
@@ -758,7 +775,21 @@ const Core = (() => {
     return out;
   }
 
-  return {OUT_CATS,IN_CATS,SAVINGS,TYPES,norm,isoDate,addMonths,toCents,merchantKey,categorize,detectType,hash,parseAlerts,parseCSV,markDuplicates,stats,balances,nameKey,needsType,pending,recent,newestFirst,pace,balanceHistory,shares,lastDay,recurring,nextBills,insights};
+  // Birthdays and other dates. A repeating date counts from the first day entered.
+  const REPEATS = {once:"Does not repeat", week:"Every week", fortnight:"Every 2 weeks", month:"Every month", year:"Every year"};
+  const dayInMonth = (y,m,d) => { const first = new Date(Date.UTC(y,m,1)), yy = first.getUTCFullYear(), mm = first.getUTCMonth(); return yy+"-"+pad(mm+1)+"-"+pad(Math.min(d, new Date(Date.UTC(yy,mm+1,0)).getUTCDate())); };
+  function nextDate(ev, today){
+    const s = ev.date; if(s>=today) return s;
+    if(ev.repeat==="week"||ev.repeat==="fortnight"){ const step = ev.repeat==="week"?7:14; return new Date((dayNum(s)+Math.ceil((dayNum(today)-dayNum(s))/step)*step)*864e5).toISOString().slice(0,10); }
+    const y = +today.slice(0,4), m = +today.slice(5,7)-1, d = +s.slice(8,10);
+    if(ev.repeat==="month"){ const c = dayInMonth(y,m,d); return c>=today ? c : dayInMonth(y,m+1,d); }
+    if(ev.repeat==="year"){ const sm = +s.slice(5,7)-1, c = dayInMonth(y,sm,d); return c>=today ? c : dayInMonth(y+1,sm,d); }
+    return null;
+  }
+  const upcoming = (events, today) => (events||[]).map(e=>{ const next = nextDate(e,today); return next ? {...e, next, days:dayNum(next)-dayNum(today)} : null; })
+    .filter(Boolean).sort((a,b)=>a.next<b.next?-1:a.next>b.next?1:a.name.localeCompare(b.name));
+
+  return {REPEATS,nextDate,upcoming,OUT_CATS,IN_CATS,SAVINGS,TYPES,norm,isoDate,addMonths,toCents,merchantKey,categorize,detectType,hash,parseAlerts,parseCSV,markDuplicates,stats,balances,nameKey,needsType,pending,recent,newestFirst,pace,balanceHistory,shares,lastDay,recurring,nextBills,insights};
 })();
 </script>
 
@@ -789,7 +820,7 @@ function h(tag, props, ...kids){
 }
 
 /* ---------- state and storage ---------- */
-const emptyData = () => ({months:{}, settings:{start:null,rules:{},budgets:{},seen:[],bills:[],hidden:[]}});
+const emptyData = () => ({months:{}, settings:{start:null,rules:{},budgets:{},seen:[],bills:[],hidden:[],events:[]}});
 let data = emptyData(), realData = null;
 let view = "home", month = today().slice(0,7), demo = false;
 let mode = "loading", ready = false;
@@ -809,7 +840,9 @@ function cleanSettings(s){
   const bills = (Array.isArray(s.bills)?s.bills:[]).filter(b=>b&&typeof b.name==="string"&&b.name&&Number.isSafeInteger(b.a)&&b.a>0&&Number.isInteger(b.day)&&b.day>=1&&b.day<=31)
     .slice(0,100).map(b=>({id:typeof b.id==="string"&&b.id?b.id.slice(0,40):uid(), name:b.name.slice(0,80), a:b.a, day:b.day, key:typeof b.key==="string"?b.key.slice(0,80):""}));
   const hidden = (Array.isArray(s.hidden)?s.hidden:[]).filter(k=>typeof k==="string").slice(-200);
-  return {start: s.start&&typeof s.start.date==="string" ? s.start : null, rules:{...obj(s.rules)}, budgets:{...obj(s.budgets)}, seen:Array.isArray(s.seen)?s.seen.slice(-4000):[], bills, hidden};
+  const events = (Array.isArray(s.events)?s.events:[]).filter(e=>e&&typeof e.name==="string"&&e.name&&typeof e.date==="string"&&/^\d{4}-\d\d-\d\d$/.test(e.date)&&Object.prototype.hasOwnProperty.call(C.REPEATS,e.repeat))
+    .slice(0,500).map(e=>({id:typeof e.id==="string"&&e.id?e.id.slice(0,40):uid(), name:e.name.slice(0,60), date:e.date, repeat:e.repeat}));
+  return {events, start: s.start&&typeof s.start.date==="string" ? s.start : null, rules:{...obj(s.rules)}, budgets:{...obj(s.budgets)}, seen:Array.isArray(s.seen)?s.seen.slice(-4000):[], bills, hidden};
 }
 
 const LOCAL_KEY = "my-money-v1";
@@ -862,13 +895,13 @@ function undoAnswer(){
   skipped.delete(u.key||"#"+u.items[0].id); lastAnswer = null; render();
 }
 
-function go(v){ wxFound=null; wxPlaceError=""; view=v; notice=""; confirming=""; billForm=null; billsAll=false; seenKeys.clear(); render(); window.scrollTo(0,0); }
+function go(v){ wxFound=null; wxPlaceError=""; view=v; notice=""; confirming=""; billForm=null; billsAll=false; eventForm=null; seenKeys.clear(); render(); window.scrollTo(0,0); }
 
 /* ---------- shared pieces ---------- */
 function banners(){
   const out = [];
   if(demo) out.push(h("div",{class:"banner"},h("span",null,"You are looking at made-up example data. Nothing here is saved."),h("button",{onclick:leaveDemo},"Leave example")));
-  if(ready && !demo && !["home","weather","settings","import","add"].includes(view) && !data.settings.start && !allTx().length) out.push(h("div",{class:"banner"},h("span",null,"Moving from your old app? Restore your backup file in Settings."),h("button",{onclick:()=>{startDraft=null;go("settings");}},"Open Settings")));
+  if(ready && !demo && !["home","weather","events","settings","import","add"].includes(view) && !data.settings.start && !allTx().length) out.push(h("div",{class:"banner"},h("span",null,"Moving from your old app? Restore your backup file in Settings."),h("button",{onclick:()=>{startDraft=null;go("settings");}},"Open Settings")));
   if(mode==="memory") out.push(h("div",{class:"banner bad"},"This browser cannot save data. Anything you add is lost when you close the page."));
   if(notice) out.push(h("div",{class:"banner"},notice));
   $("banners").replaceChildren(...out);
@@ -908,7 +941,8 @@ const greeting = d => { const hour = d.getHours(); return hour>=5&&hour<12 ? "Go
 const dateLine = d => d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
 function tickGreeting(){
   if(view!=="home" || !$("hello")) return;
-  const now = new Date(); $("hello").textContent = greeting(now)+","; $("today").textContent = dateLine(now);
+  const now = new Date(); $("hello").textContent = greeting(now)+",";
+  if($("today").textContent!==dateLine(now)) softRender();
 }
 setInterval(tickGreeting,30000);
 document.addEventListener("visibilitychange",tickGreeting);
@@ -932,6 +966,7 @@ function home(){
     h("div",{class:"hero"},
       h("p",{class:"date",id:"today"},dateLine(now)),
       h("p",{class:"hello"},h("em",{id:"hello",style:"font-style:normal"},greeting(now)+","),h("span",null,NAME)),
+      eventsRubric(),
       h("p",{class:"cue","aria-hidden":"true"},"▼ Scroll")),
     h("div",{class:"rubrics"},
       weatherRubric(),
@@ -1082,7 +1117,7 @@ function weatherView(){
   const v = wx.data && Weather.view(wx.data, Date.now()), a = v && Weather.advice(v.window);
   const update = h("div",{class:"actions"},h("button",{type:"button",class:"primary",id:"wx-update",disabled:wxBusy,onclick:()=>refreshWeather(0)},wxBusy?"Updating…":"Update now"));
   const alerts = [wxError?h("p",{class:"flag",role:"alert"},wxError):null, wxNote?h("p",{class:"flag"},wxNote):null];
-  const credit = h("p",{class:"muted small span"},"Weather data by ",h("a",{href:"https://open-meteo.com/",target:"_blank",rel:"noopener"},"Open-Meteo.com"),", ",h("a",{href:"https://creativecommons.org/licenses/by/4.0/",target:"_blank",rel:"noopener"},"CC BY 4.0"),". Forecasts come from each service’s weather model. Clothing advice is worked out by this app.");
+  const credit = h("p",{class:"muted small span wx-credit"},"Weather data by ",h("a",{href:"https://open-meteo.com/",target:"_blank",rel:"noopener"},"Open-Meteo.com"),", ",h("a",{href:"https://creativecommons.org/licenses/by/4.0/",target:"_blank",rel:"noopener"},"CC BY 4.0"),". Forecasts come from each service’s weather model. Clothing advice is worked out by this app.");
   if(!wx.place) return h("div",{class:"grid two"},placeCard(),credit);
   if(!v) return h("div",{class:"grid two"},h("section",{class:"card span"},h("h2",null,wx.place.name),h("p",null,wxBusy?"Getting the forecast…":"There is no forecast for today yet."),alerts,update),placeCard(),credit);
   const now = h("section",{class:"card",id:"wx-current"},h("h2",null,"Now"),
@@ -1096,8 +1131,13 @@ function weatherView(){
   const steps = v.hours.filter((x,i)=>i%2===0);
   const hourly = card(v.late?"Tomorrow, hour by hour":"Rest of the day",
     steps.map(x=>h("div",{class:"row hour"},h("span",null,x.t.slice(11),h("small",null,Weather.describe(x.code)+(x.chance!==null?" · rain "+Math.round(x.chance)+"%":""))),h("span",{class:"num"},Weather.deg(x.temp)))));
-  return h("div",{class:"grid two"},now,wear,hourly,servicesCard(v),
-    v.tomorrow&&!v.late?h("section",{class:"card span"},h("h2",null,"Tomorrow"),h("p",null,dayWords(v.tomorrow)+".")):null,
+  const later = v.next && Weather.advice(v.next.window);
+  const ahead = v.next ? h("section",{class:"card",id:"wx-next"},
+    h("h2",null,v.late ? new Date(v.next.day.date+"T12:00").toLocaleDateString("en-GB",{weekday:"long"}) : "Tomorrow"),
+    h("p",null,dayWords(v.next.day)+"."),
+    later ? h("p",{class:"wx-wear"},h("strong",null,"Wear: "),later.short) : null) : null;
+  const services = servicesCard(v); wear.id = "wx-wear"; hourly.id = "wx-hours"; services.id = "wx-services";
+  return h("div",{class:"grid two"},h("div",{class:"wx-col"},now,services),h("div",{class:"wx-col"},wear,ahead,hourly),
     placeCard(),credit);
 }
 // Redraw only what shows the weather
@@ -1112,6 +1152,49 @@ setInterval(()=>{
   if(Date.now()-wxTried >= 5*60000) refreshWeather(60);
 },60000);
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"){ weatherChanged(); refreshWeather(15); } });
+
+/* ---------- birthdays and events ---------- */
+let eventForm = null;
+const inDays = n => n===0 ? "Today" : n===1 ? "Tomorrow" : "In "+n+" days";
+const shortDay = d => new Date(+d.slice(0,4), +d.slice(5,7)-1, +d.slice(8,10)).toLocaleDateString("en-GB",{day:"numeric",month:"short"});
+function eventsRubric(){
+  const next = C.upcoming(data.settings.events, today()).slice(0,3);
+  const body = !ready ? h("p",{class:"muted"},"Loading your data…")
+    : !next.length ? h("p",{class:"muted"},"Add birthdays and dates you don’t want to miss.")
+    : h("ul",{class:"soon-list"},next.map(e=>h("li",{class:e.days===0?"now":null},h("span",{class:"num"},shortDay(e.next)),h("span",null,e.name),h("span",{class:"num"},inDays(e.days)))));
+  const el = rubric("rub-events","Coming up","events",body); el.classList.add("compact"); return el;
+}
+function saveEvents(events){ data.settings = {...data.settings, events}; persist("settings"); eventForm = null; confirming = ""; render(); }
+const blankEvent = () => ({id:null, name:"", date:"", repeat:"year", error:""});
+const editEvent = e => { eventForm = {id:e.id, name:e.name, date:e.date, repeat:e.repeat, error:""}; confirming = ""; render(); window.scrollTo(0,0); };
+function eventsView(){
+  if(!eventForm) eventForm = blankEvent();
+  const f = eventForm, list = data.settings.events, now = today();
+  const soon = C.upcoming(list, now), past = list.filter(e=>!C.nextDate(e,now)).sort((a,b)=>a.date<b.date?1:-1);
+  const row = (e, line, right) => h("button",{type:"button",class:"row event",onclick:()=>editEvent(e)},h("span",null,e.name,h("small",null,line)),h("span",{class:"num"},right));
+  const form = h("section",{class:"card",id:"event-form"},h("h2",null,f.id?"Edit event":"Add an event"),
+    h("form",{onsubmit:ev=>{
+      ev.preventDefault();
+      const name = f.name.trim();
+      f.error = !name ? "Give the event a name." : !/^\d{4}-\d\d-\d\d$/.test(f.date) ? "Choose a date." : !ready ? "Your data is still loading." : "";
+      if(f.error) return render();
+      const item = {id:f.id||uid(), name:name.slice(0,60), date:f.date, repeat:f.repeat};
+      if(document.activeElement) document.activeElement.blur();
+      saveEvents([...list.filter(e=>e.id!==item.id), item]);
+    }},
+      h("div",{class:"fields"},
+        field("Name","ev-name",h("input",{value:f.name,maxlength:"60",autocomplete:"off",placeholder:"Mum’s birthday",oninput:e=>f.name=e.target.value}),"full"),
+        field("Date","ev-date",h("input",{type:"date",value:f.date,oninput:e=>f.date=e.target.value})),
+        field("Repeats","ev-repeat",h("select",{value:f.repeat,onchange:e=>f.repeat=e.target.value},options(Object.entries(C.REPEATS))))),
+      f.error?h("p",{class:"flag",role:"alert"},f.error):null,
+      h("div",{class:"actions"},
+        h("button",{class:"primary",type:"submit"},f.id?"Save changes":"Add event"),
+        f.id?h("button",{type:"button",onclick:()=>{eventForm=null;confirming="";render();}},"Cancel"):null,
+        f.id?h("button",{type:"button",class:"danger",onclick:()=>{ if(!ready) return; if(confirming!==f.id){confirming=f.id;return render();} saveEvents(list.filter(e=>e.id!==f.id)); }},confirming===f.id?"Tap again to delete":"Delete event"):null)));
+  return h("div",{class:"grid two"},form,
+    card("All coming dates", soon.length ? [soon.map(e=>row(e, dayName(e.next)+" · "+C.REPEATS[e.repeat].toLowerCase(), inDays(e.days))), h("p",{class:"muted small"},"Tap an event to change or delete it.")] : h("p",{class:"muted"},"Nothing yet. Add your first event.")),
+    past.length ? card("Past", past.map(e=>row(e, dayName(e.date), ""))) : null);
+}
 
 /* ---------- next bills ---------- */
 let billForm = null, billsAll = false;
@@ -1570,7 +1653,7 @@ function settings(){
         const j=JSON.parse(await readFile(f)); const list=Object.values(j.months).flat().map(cleanTx).filter(Boolean);
         const have=new Set(allTx().map(x=>x.id)), add=list.filter(x=>!have.has(x.id));
         putTx(add); const inc=cleanSettings(j.settings), cur=data.settings;
-        data.settings={start:cur.start||inc.start, rules:{...inc.rules,...cur.rules}, budgets:{...inc.budgets,...cur.budgets}, seen:[...new Set([...inc.seen,...cur.seen])].slice(-4000),
+        data.settings={events:[...cur.events, ...inc.events.filter(e=>!cur.events.some(c=>c.id===e.id))], start:cur.start||inc.start, rules:{...inc.rules,...cur.rules}, budgets:{...inc.budgets,...cur.budgets}, seen:[...new Set([...inc.seen,...cur.seen])].slice(-4000),
           bills:[...cur.bills, ...inc.bills.filter(b=>!cur.bills.some(c=>c.id===b.id))], hidden:[...new Set([...inc.hidden,...cur.hidden])]};
         persist("settings"); startDraft=null; notice=add.length+" transactions restored.";
       }catch(err){ notice="That is not a My Money backup file."; }
@@ -1841,8 +1924,8 @@ $("boot").addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "||e.key
 function render(){
   const tabs = [["overview","Overview"],["graphs","Graphs"],["add","Add"],["sort","Sort"],["list","History"],["import","Import"]];
   const asking = ready ? C.pending(allTx(), data.settings.rules).length : 0;
-  const front = view==="home", money = !front && view!=="weather";
-  $("title").textContent = front ? "My agent" : money ? "My Money" : "Weather";
+  const front = view==="home", money = !front && view!=="weather" && view!=="events";
+  $("title").textContent = front ? "My agent" : money ? "My Money" : view==="events" ? "Events" : "Weather";
   $("back").hidden = front; $("gear").hidden = !money; $("nav").hidden = !money; $("month").hidden = !money;
   $("nav").replaceChildren(...tabs.map(([k,l])=>h("button",{"aria-current":view===k?"page":null,onclick:()=>{ if(k!=="add"||draft.id) draft=newDraft(); startDraft=null; if(k==="sort") skipped.clear(); go(k); }},l,
     k==="sort"&&asking?h("span",{class:"badge","aria-label":asking+" to answer"},String(asking)):null)));
@@ -1856,7 +1939,7 @@ function render(){
   $("status").classList.toggle("wait",!ready);
   $("status").lastElementChild.textContent = !ready ? "Starting" : demo ? "Simulation mode" : mode==="local" ? "Systems online, saved on this phone" : "Systems online, not saving";
   if(!ready && mode!=="local" && money) return $("main").replaceChildren(card(null,h("p",{class:"muted"},"Loading your data…")));
-  $("main").replaceChildren({home,weather:weatherView,overview,graphs,sort:sortView,list,add,import:importView,settings}[view]());
+  $("main").replaceChildren({home,weather:weatherView,events:eventsView,overview,graphs,sort:sortView,list,add,import:importView,settings}[view]());
   reveal();
 }
 let waiting = false;
